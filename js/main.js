@@ -886,9 +886,10 @@ async function renderCasino() {
   document.querySelectorAll('.cas-tab').forEach((t) => t.classList.toggle('on', t.dataset.game === casGame));
   const stage = $('cas-stage');
   if (!stage) return;
-  // Crates can be browsed signed-out (opening prompts a sign-in); the XP games
-  // need an account first.
+  // Crates and the market can be browsed signed-out (acting prompts a sign-in);
+  // the XP games need an account first.
   if (casGame === 'crates') { await renderCrates(stage); return; }
+  if (casGame === 'market') { await renderMarket(stage); return; }
   if (!backend.me) {
     stage.replaceChildren(mk('div', { class: 'cas-signin' },
       mk('p', {}, 'Pick a username to play with your XP.'),
@@ -1168,19 +1169,80 @@ function itemCard(it) {
 async function openInventory() {
   const stage = $('crate-open');
   if (!stage) return;
-  stage.replaceChildren(mk('div', { class: 'co-wrap' }, mk('div', { class: 'co-title' }, 'Loading your items…')));
-  stage.hidden = false;
-  let inv = [];
-  try { inv = await backend.listInventory(); } catch (e) { /* */ }
   const close = () => { stage.hidden = true; stage.replaceChildren(); };
-  const grid = inv.length
-    ? mk('div', { class: 'inv-grid' }, ...inv.map(itemCard))
-    : mk('div', { class: 'crate-empty' }, 'No items yet — open a crate!');
-  stage.replaceChildren(mk('div', { class: 'co-wrap' },
-    mk('div', { class: 'co-title' }, '🎒 Your Items (' + inv.length + ')'),
-    grid,
-    mk('button', { class: 'cas-btn', type: 'button', onclick: close }, 'Close')));
+  const paint = async () => {
+    stage.replaceChildren(mk('div', { class: 'co-wrap' }, mk('div', { class: 'co-title' }, 'Loading your items…')));
+    let inv = [];
+    try { inv = await backend.listInventory(); } catch (e) { /* */ }
+    const grid = inv.length
+      ? mk('div', { class: 'inv-grid' }, ...inv.map((it) => mk('div', { class: 'inv-cell' },
+          itemCard(it),
+          mk('button', { class: 'sell-btn', type: 'button', onclick: () => dialogs.openSellItem(it) }, '💰 Sell'))))
+      : mk('div', { class: 'crate-empty' }, 'No items yet — open a crate!');
+    stage.replaceChildren(mk('div', { class: 'co-wrap' },
+      mk('div', { class: 'co-title' }, '🎒 Your Items (' + inv.length + ')'),
+      grid,
+      mk('button', { class: 'cas-btn', type: 'button', onclick: close }, 'Close')));
+  };
+  stage.hidden = false;
+  invRepaint = paint;   // so listing an item can refresh this view
+  await paint();
   stage.addEventListener('click', (e) => { if (e.target === stage) close(); }, { once: true });
+}
+let invRepaint = null;
+
+/* ---- the Selling Hall (player market) ---- */
+let marketData = null;
+
+async function renderMarket(stage) {
+  stage.replaceChildren(mk('div', { class: 'crate-loading' }, 'Loading the market…'));
+  try { marketData = await backend.listMarket(); } catch (e) { stage.replaceChildren(mk('div', { class: 'crate-loading' }, 'Could not load the market.')); return; }
+  const top = mk('div', { class: 'crate-top' }, mk('span', { class: 'crate-head' }, 'Selling Hall'));
+  if (backend.me) top.appendChild(mk('button', { class: 'th-add', type: 'button', onclick: () => openInventory() }, '💰 Sell an item'));
+  const blocks = [top];
+  if (!marketData.length) {
+    blocks.push(mk('div', { class: 'crate-empty' }, 'Nothing for sale right now. List something from your inventory!'));
+  } else {
+    blocks.push(mk('div', { class: 'market-grid' }, ...marketData.map(listingCard)));
+  }
+  stage.replaceChildren(...blocks);
+}
+
+function listingCard(l) {
+  const col = RARITY_COLOR[l.rarity] || '#b0c3d9';
+  const art = l.image
+    ? mk('div', { class: 'item-art', style: `background-image:url("${cssUrl(l.image)}")` })
+    : mk('div', { class: 'item-art placeholder' }, '🎁');
+  const action = l.mine
+    ? mk('button', { class: 'cas-btn mkt-cancel', type: 'button', onclick: () => cancelFlow(l) }, 'Cancel')
+    : mk('button', { class: 'cas-btn mkt-buy', type: 'button', onclick: () => buyFlow(l) }, 'Buy');
+  return mk('div', { class: 'market-card', style: '--rar:' + col },
+    art,
+    mk('div', { class: 'mkt-name' }, l.name),
+    mk('div', { class: 'mkt-rar', style: 'color:' + col }, l.rarity),
+    mk('div', { class: 'mkt-seller' }, l.mine ? 'your listing' : 'by ' + l.seller),
+    mk('div', { class: 'mkt-price' }, '💰 ' + l.price.toLocaleString() + ' XP'),
+    action);
+}
+
+async function buyFlow(l) {
+  if (!backend.me) { if (backend.configured) dialogs.openAuth(); else toast('Accounts are coming soon!'); return; }
+  if (casXp() < l.price) { toast('Not enough XP — you need ' + l.price.toLocaleString() + '.'); return; }
+  try {
+    await backend.buyListing(l.id);
+    afterCasXp();
+    toast('Bought ' + l.name + '!');
+    await marketChanged();
+  } catch (e) { toast(e.message || 'Could not buy that.'); await marketChanged(); }
+}
+async function cancelFlow(l) {
+  try { await backend.cancelListing(l.id); toast('Listing cancelled — ' + l.name + ' is back in your inventory.'); await marketChanged(); }
+  catch (e) { toast(e.message || 'Could not cancel that.'); }
+}
+
+// Refresh the market view (and the catalogue cache) after a trade.
+async function marketChanged() {
+  if (casinoOpen && casGame === 'market') await renderMarket($('cas-stage'));
 }
 
 // Wire the casino's static controls once.
@@ -2678,7 +2740,8 @@ async function boot() {
     document.body.classList.add('no-webgl');
   }
   // Accounts load in the background so a sleeping server never blocks the page.
-  dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow, cratesChanged });
+  dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow, cratesChanged,
+    listed: async () => { if (invRepaint) await invRepaint(); await marketChanged(); } });
   backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); if (casinoOpen) renderCasino(); });
   backend.loadFaces().then(() => { if (hub) hub.rebuild(); syncSidebarAccount(); });   // resolve uploaded-face avatars
   backend.start().then(() => Promise.all([refreshGames(), refreshBoard(), backend.getNews().then(renderNews)])).then(() => {
@@ -2708,6 +2771,7 @@ async function boot() {
       bjView: () => bjView,
       crates: () => crateData,
       openInventory,
+      market: () => marketData,
     };
   }
 

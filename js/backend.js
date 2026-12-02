@@ -444,6 +444,41 @@ export async function listInventory() {
     rarity: CRATE_RARITIES.includes(r.rarity) ? r.rarity : 'common', obtainedAt: r.obtained_at }));
 }
 
+/* ---- the Selling Hall (player market) ---- */
+
+export async function listMarket() {
+  if (!db) return [];
+  const { data, error } = await db.from('market_listings').select('*').order('created_at', { ascending: false }).limit(300);
+  if (error) throw fail(error);
+  return data.map((r) => ({ id: r.id, sellerId: r.seller_id, seller: r.seller_name || 'someone',
+    name: r.item_name || 'Item', image: r.item_image || null,
+    rarity: CRATE_RARITIES.includes(r.rarity) ? r.rarity : 'common', price: Number(r.price) || 0,
+    mine: Boolean(me && r.seller_id === me.id) }));
+}
+
+// Put an inventory item up for sale.
+export async function listItem(inventoryId, price) {
+  need(); if (!me) throw new Error('Pick a username first.');
+  const { error } = await db.rpc('hub_market_list', { p_inv: inventoryId, p_price: Math.round(price) });
+  if (error) throw fail(error);
+}
+
+// Pull your own listing back.
+export async function cancelListing(listingId) {
+  need(); if (!me) throw new Error('Pick a username first.');
+  const { error } = await db.rpc('hub_market_cancel', { p_listing: listingId });
+  if (error) throw fail(error);
+}
+
+// Buy someone's listing (XP moves to them, item comes to you).
+export async function buyListing(listingId) {
+  need(); if (!me) throw new Error('Pick a username first.');
+  const { data, error } = await db.rpc('hub_market_buy', { p_listing: listingId });
+  if (error) throw fail(error);
+  if (data && data.xp != null) me.xp = Number(data.xp) || 0;
+  return data;   // { item, price, xp }
+}
+
 /* -------------------------------- games ------------------------------- */
 
 const publicUrl = (bucket, path) => db.storage.from(bucket).getPublicUrl(path).data.publicUrl;

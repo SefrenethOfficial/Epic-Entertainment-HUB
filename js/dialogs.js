@@ -331,6 +331,30 @@ export function openCrateItems(crate) {
   refresh();
 }
 
+// List one of your items on the Selling Hall.
+export function openSellItem(item) {
+  if (!backend.me) return hooks.toast('Pick a username first.');
+  const price = el('input', { type: 'number', min: '1', step: '1', value: '100' });
+  const status = el('p', { className: 'win-status', role: 'alert' });
+  const form = el('form', { className: 'win-form', onsubmit: (e) => {
+    e.preventDefault();
+    run(form, status, 'Listing…', async () => {
+      await backend.listItem(item.id, price.value);
+      dlg.close();
+      hooks.toast('Listed ' + item.name + ' for ' + Number(price.value || 0).toLocaleString() + ' XP.');
+      if (hooks.listed) hooks.listed();
+    });
+  } },
+    el('p', { className: 'win-small' }, 'Put ', el('strong', {}, item.name), ' (' + item.rarity + ') up for sale. Other players can buy it for XP.'),
+    field('Price (XP)', price),
+    status,
+    el('div', { className: 'win-actions' },
+      el('button', { type: 'submit', className: 'win-btn primary' }, 'List for sale'),
+      el('button', { type: 'button', className: 'win-btn', onclick: () => dlg.close() }, 'Cancel')));
+  const dlg = openWindow('Sell item', form, 320);
+  price.focus(); price.select();
+}
+
 /* -------------------------------- members -------------------------------- */
 
 export function openMembers() {

@@ -831,3 +831,68 @@ grant execute on function public.hub_open_crate(uuid) to authenticated;
 
 insert into public.crates (name, price, sort)
 select 'Mystery Crate', 100, 0 where not exists (select 1 from public.crates);
+
+-- ------------------------------------------------- casino: the Selling Hall (market)
+-- Players list crate items for XP; others buy them. Items are escrowed in the
+-- listing while for sale. All moves go through SECURITY DEFINER RPCs (XP and
+-- ownership can't be faked); market_listings has public read, no direct write.
+create table if not exists public.market_listings (
+  id uuid primary key default gen_random_uuid(),
+  seller_id uuid not null references auth.users(id) on delete cascade,
+  seller_name text, item_id uuid, item_name text, item_image text, rarity text,
+  price int not null check (price >= 1 and price <= 1000000000),
+  created_at timestamptz not null default now()
+);
+create index if not exists market_listings_recent on public.market_listings (created_at desc);
+alter table public.market_listings enable row level security;
+drop policy if exists "market public read" on public.market_listings;
+create policy "market public read" on public.market_listings for select using (true);
+grant select on public.market_listings to anon, authenticated;
+
+create or replace function public.hub_market_list(p_inv uuid, p_price int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare inv public.crate_inventory; v_name text; v_listing uuid;
+begin
+  if p_price is null or p_price < 1 then raise exception 'Set a price of at least 1 XP'; end if;
+  if p_price > 1000000000 then raise exception 'Price is too high'; end if;
+  select * into inv from public.crate_inventory where id = p_inv and user_id = auth.uid();
+  if inv.id is null then raise exception 'Item not found in your inventory'; end if;
+  select username into v_name from public.profiles where id = auth.uid();
+  insert into public.market_listings (seller_id, seller_name, item_id, item_name, item_image, rarity, price)
+    values (auth.uid(), v_name, inv.item_id, inv.item_name, inv.item_image, inv.rarity, p_price) returning id into v_listing;
+  delete from public.crate_inventory where id = p_inv;
+  return jsonb_build_object('listing', v_listing);
+end $$;
+
+create or replace function public.hub_market_cancel(p_listing uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare lst public.market_listings;
+begin
+  delete from public.market_listings where id = p_listing and seller_id = auth.uid() returning * into lst;
+  if lst.id is null then raise exception 'That is not your listing'; end if;
+  insert into public.crate_inventory (user_id, item_id, item_name, item_image, rarity)
+    values (auth.uid(), lst.item_id, lst.item_name, lst.item_image, lst.rarity);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.hub_market_buy(p_listing uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare v_price int; v_seller uuid; v_xp int; lst public.market_listings;
+begin
+  select price, seller_id into v_price, v_seller from public.market_listings where id = p_listing;
+  if v_price is null then raise exception 'That listing is no longer available'; end if;
+  if v_seller = auth.uid() then raise exception 'That is your own listing'; end if;
+  select xp into v_xp from public.profiles where id = auth.uid();
+  if v_xp is null then raise exception 'Not signed in'; end if;
+  if v_xp < v_price then raise exception 'Not enough XP'; end if;
+  delete from public.market_listings where id = p_listing returning * into lst;
+  if lst.id is null then raise exception 'That listing was just bought by someone else'; end if;
+  update public.profiles set xp = xp - lst.price where id = auth.uid() returning xp into v_xp;
+  update public.profiles set xp = xp + lst.price where id = lst.seller_id;
+  insert into public.crate_inventory (user_id, item_id, item_name, item_image, rarity)
+    values (auth.uid(), lst.item_id, lst.item_name, lst.item_image, lst.rarity);
+  return jsonb_build_object('item', jsonb_build_object('name', lst.item_name, 'image', lst.item_image, 'rarity', lst.rarity),
+    'price', lst.price, 'xp', v_xp);
+end $$;
+grant execute on function public.hub_market_list(uuid, int), public.hub_market_cancel(uuid), public.hub_market_buy(uuid) to authenticated;
