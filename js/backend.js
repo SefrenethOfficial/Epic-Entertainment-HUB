@@ -339,6 +339,111 @@ export const bjHit = () => bjRpc('hub_bj_hit');
 export const bjStand = () => bjRpc('hub_bj_stand');
 export const bjCurrent = () => bjRpc('hub_bj_current');
 
+/* ---- crates (CS:GO-style cases) ---- */
+
+export const CRATE_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+const RARITY_WEIGHT = { common: 100, uncommon: 40, rare: 16, epic: 5, legendary: 1 };
+
+const toCrate = (r) => ({ id: r.id, name: r.name || 'Crate', image: r.image_url || null,
+  price: Number(r.price) || 0, sort: Number(r.sort) || 0 });
+const toItem = (r) => ({ id: r.id, crateId: r.crate_id, name: r.name || 'Item', image: r.image_url || null,
+  rarity: CRATE_RARITIES.includes(r.rarity) ? r.rarity : 'common', weight: Number(r.weight) || 1 });
+
+export async function listCrates() {
+  if (!db) return [];
+  const { data, error } = await db.from('crates').select('*').order('sort').order('created_at').limit(200);
+  if (error) throw fail(error);
+  return data.map(toCrate);
+}
+export async function listCrateItems(crateId) {
+  if (!db) return [];
+  const { data, error } = await db.from('crate_items').select('*').eq('crate_id', crateId).order('created_at').limit(500);
+  if (error) throw fail(error);
+  return data.map(toItem);
+}
+
+async function crateImageUrl(file, url) {
+  if (file) return publicUrl('game-images', await upload('game-images', file, randomName(IMG_EXT[file.type] || '.png'), file.type));
+  if ((url || '').trim()) return url.trim();
+  return undefined;
+}
+
+export async function addCrate({ name, price, imageFile, imageUrl }) {
+  need(); if (!isStaff()) throw new Error('Only Owners and Admins can manage crates.');
+  if (!(name || '').trim()) throw new Error('Give the crate a name.');
+  const sort = 0;
+  const image = await crateImageUrl(imageFile, imageUrl);
+  const row = { name: name.trim(), price: Math.max(0, Math.round(Number(price) || 0)), sort };
+  if (image !== undefined) row.image_url = image;
+  const { data, error } = await db.from('crates').insert(row).select('*');
+  if (error) throw fail(error);
+  return toCrate(Array.isArray(data) ? data[0] : data);
+}
+export async function editCrate(id, { name, price, sort, imageFile, imageUrl }) {
+  need(); if (!isStaff()) throw new Error('Only Owners and Admins can manage crates.');
+  const patch = {};
+  if (name != null && name.trim()) patch.name = name.trim();
+  if (price !== undefined && price !== '') patch.price = Math.max(0, Math.round(Number(price) || 0));
+  if (sort !== undefined && sort !== '') patch.sort = Math.round(Number(sort) || 0);
+  const image = await crateImageUrl(imageFile, imageUrl);
+  if (image !== undefined) patch.image_url = image;
+  if (!Object.keys(patch).length) return;
+  const { error } = await db.from('crates').update(patch).eq('id', id);
+  if (error) throw fail(error);
+}
+export async function deleteCrate(id) {
+  need(); if (!isStaff()) throw new Error('Only Owners and Admins can manage crates.');
+  const { error } = await db.from('crates').delete().eq('id', id);
+  if (error) throw fail(error);
+}
+
+export async function addCrateItem(crateId, { name, rarity, weight, imageFile, imageUrl }) {
+  need(); if (!isStaff()) throw new Error('Only Owners and Admins can manage crates.');
+  if (!(name || '').trim()) throw new Error('Give the item a name.');
+  const rar = CRATE_RARITIES.includes(rarity) ? rarity : 'common';
+  const w = (weight !== undefined && weight !== '') ? Math.max(1, Math.round(Number(weight) || 1)) : (RARITY_WEIGHT[rar] || 10);
+  const image = await crateImageUrl(imageFile, imageUrl);
+  const row = { crate_id: crateId, name: name.trim(), rarity: rar, weight: w };
+  if (image !== undefined) row.image_url = image;
+  const { data, error } = await db.from('crate_items').insert(row).select('*');
+  if (error) throw fail(error);
+  return toItem(Array.isArray(data) ? data[0] : data);
+}
+export async function editCrateItem(id, { name, rarity, weight, imageFile, imageUrl }) {
+  need(); if (!isStaff()) throw new Error('Only Owners and Admins can manage crates.');
+  const patch = {};
+  if (name != null && name.trim()) patch.name = name.trim();
+  if (rarity && CRATE_RARITIES.includes(rarity)) patch.rarity = rarity;
+  if (weight !== undefined && weight !== '') patch.weight = Math.max(1, Math.round(Number(weight) || 1));
+  const image = await crateImageUrl(imageFile, imageUrl);
+  if (image !== undefined) patch.image_url = image;
+  if (!Object.keys(patch).length) return;
+  const { error } = await db.from('crate_items').update(patch).eq('id', id);
+  if (error) throw fail(error);
+}
+export async function deleteCrateItem(id) {
+  need(); if (!isStaff()) throw new Error('Only Owners and Admins can manage crates.');
+  const { error } = await db.from('crate_items').delete().eq('id', id);
+  if (error) throw fail(error);
+}
+
+// Open a crate: server charges XP and rolls the item.
+export async function openCrate(crateId) {
+  need(); if (!me) throw new Error('Pick a username first.');
+  const { data, error } = await db.rpc('hub_open_crate', { p_crate: crateId });
+  if (error) throw fail(error);
+  if (data && data.xp != null) me.xp = Number(data.xp) || 0;
+  return data;   // { item: {id,name,image,rarity}, xp }
+}
+
+export async function listInventory() {
+  need(); if (!me) return [];
+  const { data, error } = await db.from('crate_inventory').select('*').eq('user_id', me.id).order('obtained_at', { ascending: false }).limit(500);
+  if (error) throw fail(error);
+  return data.map((r) => ({ id: r.id, name: r.item_name || 'Item', image: r.item_image || null,
+    rarity: CRATE_RARITIES.includes(r.rarity) ? r.rarity : 'common', obtainedAt: r.obtained_at }));
+}
+
 /* -------------------------------- games ------------------------------- */
 
 const publicUrl = (bucket, path) => db.storage.from(bucket).getPublicUrl(path).data.publicUrl;

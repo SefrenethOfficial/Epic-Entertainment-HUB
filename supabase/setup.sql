@@ -762,3 +762,72 @@ begin
   return public.bj_view(r) || jsonb_build_object('xp', v_xp);
 end $$;
 grant execute on function public.hub_bj_current() to authenticated;
+
+-- ------------------------------------------------- casino: CS:GO-style crates
+-- Pay XP to open a crate, get a weighted-random item (owner/admin curate the
+-- contents). The roll is server-side (hub_open_crate) so it can't be cheated;
+-- inventory rows are inserted only by that function.
+create table if not exists public.crates (
+  id uuid primary key default gen_random_uuid(),
+  name text not null, image_url text, price int not null default 100 check (price >= 0),
+  sort int not null default 0, created_at timestamptz not null default now()
+);
+create table if not exists public.crate_items (
+  id uuid primary key default gen_random_uuid(),
+  crate_id uuid not null references public.crates(id) on delete cascade,
+  name text not null, image_url text, rarity text not null default 'common',
+  weight int not null default 100 check (weight > 0), created_at timestamptz not null default now()
+);
+create table if not exists public.crate_inventory (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  item_id uuid, crate_id uuid, item_name text, item_image text, rarity text,
+  obtained_at timestamptz not null default now()
+);
+create index if not exists crate_items_crate on public.crate_items (crate_id);
+create index if not exists crate_inventory_user on public.crate_inventory (user_id, obtained_at desc);
+alter table public.crates enable row level security;
+alter table public.crate_items enable row level security;
+alter table public.crate_inventory enable row level security;
+drop policy if exists "crates public read" on public.crates;
+create policy "crates public read" on public.crates for select using (true);
+drop policy if exists "crates staff write" on public.crates;
+create policy "crates staff write" on public.crates for all to authenticated
+  using (public.my_rank() in ('owner','admin')) with check (public.my_rank() in ('owner','admin'));
+drop policy if exists "crate items public read" on public.crate_items;
+create policy "crate items public read" on public.crate_items for select using (true);
+drop policy if exists "crate items staff write" on public.crate_items;
+create policy "crate items staff write" on public.crate_items for all to authenticated
+  using (public.my_rank() in ('owner','admin')) with check (public.my_rank() in ('owner','admin'));
+drop policy if exists "own inventory" on public.crate_inventory;
+create policy "own inventory" on public.crate_inventory for select to authenticated using (user_id = auth.uid());
+grant select on public.crates, public.crate_items to anon, authenticated;
+grant insert, update, delete on public.crates, public.crate_items to authenticated;
+grant select on public.crate_inventory to authenticated;
+
+create or replace function public.hub_open_crate(p_crate uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_price int; v_xp int; v_total int; v_roll int; v_acc int := 0; it public.crate_items; chosen public.crate_items;
+begin
+  select price into v_price from public.crates where id = p_crate;
+  if v_price is null then raise exception 'No such crate'; end if;
+  select xp into v_xp from public.profiles where id = auth.uid();
+  if v_xp is null then raise exception 'Not signed in'; end if;
+  if v_xp < v_price then raise exception 'Not enough XP'; end if;
+  select coalesce(sum(weight), 0) into v_total from public.crate_items where crate_id = p_crate;
+  if v_total <= 0 then raise exception 'This crate is empty'; end if;
+  update public.profiles set xp = xp - v_price where id = auth.uid() returning xp into v_xp;
+  v_roll := floor(random() * v_total)::int;
+  for it in select * from public.crate_items where crate_id = p_crate order by id loop
+    chosen := it; v_acc := v_acc + it.weight;
+    if v_roll < v_acc then exit; end if;
+  end loop;
+  insert into public.crate_inventory (user_id, item_id, crate_id, item_name, item_image, rarity)
+    values (auth.uid(), chosen.id, p_crate, chosen.name, chosen.image_url, chosen.rarity);
+  return jsonb_build_object('item', jsonb_build_object('id', chosen.id, 'name', chosen.name,
+    'image', chosen.image_url, 'rarity', chosen.rarity), 'xp', v_xp);
+end $$;
+grant execute on function public.hub_open_crate(uuid) to authenticated;
+
+insert into public.crates (name, price, sort)
+select 'Mystery Crate', 100, 0 where not exists (select 1 from public.crates);

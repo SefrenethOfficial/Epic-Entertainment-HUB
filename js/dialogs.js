@@ -237,6 +237,100 @@ export function openEditFace(item) {
   f.name.focus();
 }
 
+/* --------------------------- casino: crates & items --------------------------- */
+
+const CRATE_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+
+// Create or edit a crate (name, price, image).
+export function openCrateEditor(crate) {
+  if (!backend.isStaff()) return hooks.toast('Only Owners and Admins can manage crates.');
+  const name = el('input', { type: 'text', maxLength: 40, spellcheck: false, value: crate ? crate.name : '', placeholder: 'e.g. Neon Crate' });
+  const price = el('input', { type: 'number', min: '0', step: '1', value: crate ? String(crate.price) : '100' });
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+  const urlIn = el('input', { type: 'url', spellcheck: false, placeholder: 'https://… crate image' });
+  const sort = crate ? el('input', { type: 'number', step: '1', value: String(crate.sort || 0) }) : null;
+  const status = el('p', { className: 'win-status', role: 'alert' });
+  const form = el('form', { className: 'win-form', onsubmit: (e) => {
+    e.preventDefault();
+    run(form, status, 'Saving…', async () => {
+      const vals = { name: name.value, price: price.value, imageFile: file.files[0] || null, imageUrl: urlIn.value };
+      if (crate) { vals.sort = sort ? sort.value : undefined; await backend.editCrate(crate.id, vals); } else await backend.addCrate(vals);
+      dlg.close();
+      hooks.toast(crate ? 'Saved.' : 'Crate created!');
+      if (hooks.cratesChanged) hooks.cratesChanged();
+    });
+  } },
+    field('Name', name),
+    field('Price to open (XP)', price),
+    field('Crate image', file, crate ? 'Leave empty to keep the current image' : null),
+    field('…or image address', urlIn),
+    sort ? field('Shelf order', sort, 'Lower numbers first') : null,
+    status,
+    el('div', { className: 'win-actions' },
+      el('button', { type: 'submit', className: 'win-btn primary' }, crate ? 'Save' : 'Create crate'),
+      crate ? el('button', { type: 'button', className: 'win-btn', onclick: () => { dlg.close(); openCrateItems(crate); } }, 'Items…') : null,
+      el('button', { type: 'button', className: 'win-btn', onclick: () => dlg.close() }, 'Cancel')));
+  const dlg = openWindow(crate ? 'Edit crate' : 'New crate', form, 360);
+  name.focus();
+}
+
+// Add / edit / delete the items inside a crate.
+export function openCrateItems(crate) {
+  if (!backend.isStaff()) return hooks.toast('Only Owners and Admins can manage crates.');
+  const listEl = el('div', { className: 'ep-list' }, 'Loading…');
+  const status = el('p', { className: 'win-status', role: 'alert' });
+  let editingId = null;
+
+  const name = el('input', { type: 'text', maxLength: 48, spellcheck: false, placeholder: 'Item name' });
+  const rarity = el('select', {}, ...CRATE_RARITIES.map((r) => el('option', { value: r }, r[0].toUpperCase() + r.slice(1))));
+  const weight = el('input', { type: 'number', min: '1', step: '1', placeholder: 'auto' });
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
+  const urlIn = el('input', { type: 'url', spellcheck: false, placeholder: 'https://… item image' });
+  const submitBtn = el('button', { type: 'submit', className: 'win-btn primary' }, 'Add item');
+
+  function resetForm() { editingId = null; name.value = ''; weight.value = ''; urlIn.value = ''; rarity.value = 'common'; submitBtn.textContent = 'Add item'; }
+  function loadItem(it) { editingId = it.id; name.value = it.name; rarity.value = it.rarity; weight.value = it.weight; submitBtn.textContent = 'Save item'; name.focus(); }
+
+  async function refresh() {
+    let items;
+    try { items = await backend.listCrateItems(crate.id); } catch (e) { listEl.textContent = e.message; return; }
+    if (!items.length) { listEl.replaceChildren(el('p', { className: 'win-small' }, 'No items yet — add the first below.')); return; }
+    listEl.replaceChildren(...items.map((it) => el('div', { className: 'ep-row' },
+      el('span', { className: 'ep-tag rar-' + it.rarity }, it.rarity[0].toUpperCase()),
+      el('span', { className: 'ep-name' }, it.name),
+      el('span', { className: 'ep-link' }, '×' + it.weight),
+      el('button', { type: 'button', className: 'ep-btn', title: 'Edit', onclick: () => loadItem(it) }, '✎'),
+      el('button', { type: 'button', className: 'ep-btn', title: 'Delete', onclick: () => delItem(it) }, '🗑'))));
+  }
+  async function delItem(it) {
+    const yes = await confirmWindow('Delete "' + it.name + '" from this crate?', 'Delete');
+    if (!yes) return;
+    try { await backend.deleteCrateItem(it.id); if (editingId === it.id) resetForm(); await refresh(); if (hooks.cratesChanged) hooks.cratesChanged(); }
+    catch (e) { status.className = 'win-status error'; status.textContent = e.message; }
+  }
+
+  const form = el('form', { className: 'win-form', onsubmit: (e) => {
+    e.preventDefault();
+    run(form, status, 'Saving…', async () => {
+      const vals = { name: name.value, rarity: rarity.value, weight: weight.value, imageFile: file.files[0] || null, imageUrl: urlIn.value };
+      if (editingId) await backend.editCrateItem(editingId, vals); else await backend.addCrateItem(crate.id, vals);
+      resetForm();
+      await refresh();
+      if (hooks.cratesChanged) hooks.cratesChanged();
+    });
+  } },
+    field('Name', name),
+    el('div', { className: 'ep-formrow' }, field('Rarity', rarity), field('Odds weight', weight, 'higher = more common')),
+    field('Image', file, 'A square PNG looks best'),
+    field('…or image address', urlIn),
+    status,
+    el('div', { className: 'win-actions' }, submitBtn,
+      el('button', { type: 'button', className: 'win-btn', onclick: resetForm }, 'Clear')));
+
+  const dlg = openWindow('Items — ' + crate.name, el('div', { className: 'win-form' }, listEl, el('hr', { className: 'ep-hr' }), form), 420);
+  refresh();
+}
+
 /* -------------------------------- members -------------------------------- */
 
 export function openMembers() {

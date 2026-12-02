@@ -844,11 +844,16 @@ function afterPfpChange() {
 /* ------------------------------- the casino ------------------------------- */
 // Bet XP on slots and blackjack. Every outcome comes from the server.
 let casinoOpen = false;
-let casGame = 'slots';
+let casGame = 'crates';
 let bet = 50;
 let slotBusy = false;
 let bjView = null;            // current blackjack round, or null
-const SLOT_SYM = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
+// Slot symbols are mini game cards pulled from Sefreneth's own games.
+// Order is the payout order (index 5 = jackpot). Index 0 is the "common"
+// symbol that also pays on two/one matches.
+const SLOT_NAMES = ['Alchemo', 'Tacocraft', 'God of Tree', 'Physick', 'Chips', 'Awesome Face'];
+const SLOT_SYM = ['alchemo', 'tacocraft', 'godtree', 'physick', 'chips', 'face'].map((n) => 'assets/slots/' + n + '.png');
+const slotImg = (i) => mk('img', { class: 'sym', src: SLOT_SYM[i], alt: SLOT_NAMES[i], draggable: false });
 
 const casXp = () => (backend.me ? (backend.me.xp || 0) : 0);
 function clampBet() {
@@ -881,6 +886,9 @@ async function renderCasino() {
   document.querySelectorAll('.cas-tab').forEach((t) => t.classList.toggle('on', t.dataset.game === casGame));
   const stage = $('cas-stage');
   if (!stage) return;
+  // Crates can be browsed signed-out (opening prompts a sign-in); the XP games
+  // need an account first.
+  if (casGame === 'crates') { await renderCrates(stage); return; }
   if (!backend.me) {
     stage.replaceChildren(mk('div', { class: 'cas-signin' },
       mk('p', {}, 'Pick a username to play with your XP.'),
@@ -905,26 +913,28 @@ function betControls(onChange) {
 
 /* ---- slots ---- */
 function renderSlots(stage) {
-  const reels = [0, 1, 2].map(() => mk('div', { class: 'reel' }, mk('span', { class: 'sym' }, SLOT_SYM[0])));
+  const reels = [0, 1, 2].map(() => mk('div', { class: 'reel' }, slotImg(0)));
+  const setReel = (el, i) => el.replaceChildren(slotImg(i));
   const result = mk('div', { class: 'slot-result' }, 'Spin to play!');
   const spinBtn = mk('button', { class: 'cas-btn big', type: 'button' }, 'SPIN');
-  spinBtn.addEventListener('click', () => spin(reels, result, spinBtn));
+  spinBtn.addEventListener('click', () => spin(reels, setReel, result, spinBtn));
   stage.replaceChildren(
     mk('div', { class: 'slot-machine' }, mk('div', { class: 'reels' }, ...reels), result),
     betControls(),
     spinBtn,
     mk('div', { class: 'paytable' },
-      mk('b', {}, '7️⃣7️⃣7️⃣'), ' ×40   ', mk('b', {}, '💎💎💎'), ' ×20   ', mk('b', {}, '⭐⭐⭐'), ' ×10   ',
-      mk('b', {}, '🔔🔔🔔'), ' ×6   ', mk('b', {}, '🍋🍋🍋 / 🍒🍒🍒'), ' ×4', mk('br', {}),
-      'two 🍒 ×2 · one 🍒 returns your bet'));
+      'Match 3 of your games! ', mk('br', {}),
+      mk('b', {}, 'Awesome Face'), ' ×40 · ', mk('b', {}, 'Chips'), ' ×20 · ', mk('b', {}, 'God of Tree'), ' ×10 · ',
+      mk('b', {}, 'Physick'), ' ×6 · ', mk('b', {}, 'Tacocraft / Alchemo'), ' ×4', mk('br', {}),
+      'two Alchemo ×2 · one Alchemo returns your bet'));
 }
 
-async function spin(reels, result, btn) {
+async function spin(reels, setReel, result, btn) {
   if (slotBusy) return;
   if (casXp() < bet) { toast('Not enough XP for that bet.'); return; }
   slotBusy = true; btn.disabled = true;
   result.textContent = '…'; result.className = 'slot-result';
-  const spinners = reels.map((r) => setInterval(() => { r.querySelector('.sym').textContent = SLOT_SYM[Math.floor(Math.random() * 6)]; }, 70));
+  const spinners = reels.map((r) => setInterval(() => setReel(r, Math.floor(Math.random() * 6)), 80));
   let res;
   try { res = await backend.slotsSpin(bet); }
   catch (e) { spinners.forEach(clearInterval); result.textContent = e.message || 'Error'; result.className = 'slot-result lose'; slotBusy = false; btn.disabled = false; return; }
@@ -933,7 +943,7 @@ async function spin(reels, result, btn) {
     let i = 0;
     const land = () => {
       clearInterval(spinners[i]);
-      const el = reels[i]; el.querySelector('.sym').textContent = SLOT_SYM[finals[i]];
+      const el = reels[i]; setReel(el, finals[i]);
       el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
       i += 1;
       if (i < 3) setTimeout(land, 420); else setTimeout(done, 300);
@@ -1018,6 +1028,159 @@ async function bjFlow(action, ui, ...btns) {
   } catch (e) { ui.msg.textContent = e.message || 'Error'; ui.msg.className = 'bj-msg lose'; btns.forEach((b) => { b.disabled = false; }); return; }
   afterCasXp();
   paintBj(ui);
+}
+
+/* ---- crates (CS:GO-style cases) ---- */
+const cssUrl = (u) => String(u).replace(/"/g, '%22');   // safe interpolation into url("…")
+const RARITY_COLOR = { common: '#b0c3d9', uncommon: '#4b69ff', rare: '#8847ff', epic: '#d32ce6', legendary: '#ffae39' };
+let crateData = null;     // [{ crate, items }]
+let crateBusy = false;
+
+async function loadCrates() {
+  const crates = await backend.listCrates();
+  const withItems = await Promise.all(crates.map(async (c) => ({ crate: c, items: await backend.listCrateItems(c.id).catch(() => []) })));
+  crateData = withItems;
+  return crateData;
+}
+
+async function renderCrates(stage) {
+  stage.replaceChildren(mk('div', { class: 'crate-loading' }, 'Loading crates…'));
+  try { if (!crateData) await loadCrates(); } catch (e) { stage.replaceChildren(mk('div', { class: 'crate-loading' }, 'Could not load crates.')); return; }
+  const blocks = [];
+  const top = mk('div', { class: 'crate-top' },
+    mk('span', { class: 'crate-head' }, 'Crates'));
+  if (backend.me) top.appendChild(mk('button', { class: 'chip', type: 'button', onclick: () => openInventory() }, '🎒 Inventory'));
+  if (backend.isStaff()) top.appendChild(mk('button', { class: 'th-add', type: 'button', onclick: () => dialogs.openCrateEditor(null) }, '+ New crate'));
+  blocks.push(top);
+
+  if (!crateData.length) {
+    blocks.push(mk('div', { class: 'crate-empty' }, backend.isStaff() ? 'No crates yet — make one above.' : 'No crates yet. Check back soon!'));
+  } else {
+    blocks.push(mk('div', { class: 'crate-grid' }, ...crateData.map(({ crate, items }) => crateCard(crate, items))));
+  }
+  stage.replaceChildren(...blocks);
+}
+
+function crateCard(c, items) {
+  const art = c.image
+    ? mk('div', { class: 'crate-art', style: `background-image:url("${cssUrl(c.image)}")` })
+    : mk('div', { class: 'crate-art placeholder' }, '🧰');
+  // a little rarity ribbon of what's inside
+  const bar = mk('div', { class: 'crate-rarities' });
+  if (items.length) {
+    const byR = {};
+    for (const it of items) byR[it.rarity] = (byR[it.rarity] || 0) + 1;
+    backend.CRATE_RARITIES.forEach((r) => { if (byR[r]) bar.appendChild(mk('span', { class: 'rar-dot', style: 'background:' + RARITY_COLOR[r], title: r + ' ×' + byR[r] })); });
+  }
+  const card = mk('div', { class: 'crate-card', role: 'button', tabindex: '0', title: c.name,
+    onclick: () => openCrateFlow(c, items),
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCrateFlow(c, items); } } },
+    art,
+    mk('div', { class: 'crate-name' }, c.name),
+    mk('div', { class: 'crate-sub' }, items.length ? items.length + ' item' + (items.length === 1 ? '' : 's') : 'empty', bar),
+    mk('div', { class: 'crate-price' }, '🔑 ' + c.price.toLocaleString() + ' XP'),
+    backend.isStaff() ? mk('div', { class: 'crate-staff' },
+      mk('button', { type: 'button', title: 'Items', onclick: (e) => { e.stopPropagation(); dialogs.openCrateItems(c); } }, '📦'),
+      mk('button', { type: 'button', title: 'Edit', onclick: (e) => { e.stopPropagation(); dialogs.openCrateEditor(c); } }, '✎'),
+      mk('button', { type: 'button', title: 'Delete', onclick: (e) => { e.stopPropagation(); deleteCrateFlow(c); } }, '🗑')) : null);
+  return card;
+}
+
+async function deleteCrateFlow(c) {
+  const yes = await dialogs.confirmWindow('Delete the crate "' + c.name + '" and all its items?', 'Delete');
+  if (!yes) return;
+  try { await backend.deleteCrate(c.id); await cratesChanged(); toast('Deleted ' + c.name + '.'); }
+  catch (e) { toast(e.message || 'Could not delete that.'); }
+}
+
+async function cratesChanged() {
+  try { await loadCrates(); } catch (e) { /* keep */ }
+  if (casinoOpen && casGame === 'crates') renderCrates($('cas-stage'));
+}
+
+async function openCrateFlow(c, items) {
+  if (crateBusy) return;
+  if (!backend.me) { if (backend.configured) dialogs.openAuth(); else toast('Accounts are coming soon!'); return; }
+  if (!items.length) { toast('This crate is empty — an admin needs to add items.'); return; }
+  if (casXp() < c.price) { toast('Not enough XP — you need ' + c.price.toLocaleString() + '.'); return; }
+  crateBusy = true;
+  let res;
+  try { res = await backend.openCrate(c.id); }
+  catch (e) { toast(e.message || 'Could not open that.'); crateBusy = false; return; }
+  afterCasXp();
+  await playCrateOpen(items, res.item);
+  crateBusy = false;
+}
+
+// The CS:GO reel: a long strip of items scrolls and decelerates onto the winner.
+function playCrateOpen(poolItems, won) {
+  return new Promise((resolve) => {
+    const stage = $('crate-open');
+    if (!stage) { resolve(); return; }
+    const CARD = 128, GAP = 10, STEP = CARD + GAP, WIN = 60;   // winner at index 60
+    const pick = () => poolItems[Math.floor(Math.random() * poolItems.length)];
+    const strip = [];
+    for (let i = 0; i < 72; i++) strip.push(i === WIN ? won : pick());
+    const track = mk('div', { class: 'co-track' }, ...strip.map((it) => itemCard(it)));
+    const viewport = mk('div', { class: 'co-viewport' }, mk('div', { class: 'co-marker' }), track);
+    const caption = mk('div', { class: 'co-caption' });
+    stage.replaceChildren(mk('div', { class: 'co-wrap' },
+      mk('div', { class: 'co-title' }, 'Opening…'), viewport, caption));
+    stage.hidden = false;
+
+    const vw = viewport.clientWidth || stage.clientWidth || 700;
+    const jitter = Math.round((Math.random() - 0.5) * (CARD * 0.6));
+    const target = WIN * STEP - (vw / 2 - CARD / 2) + jitter;
+    track.style.transform = 'translateX(0)';
+    // start the slide on the next frame
+    requestAnimationFrame(() => {
+      track.style.transition = 'transform 5s cubic-bezier(0.12, 0.8, 0.12, 1)';
+      track.style.transform = 'translateX(' + (-target) + 'px)';
+    });
+
+    let done = false;
+    const finish = () => {
+      if (done) return; done = true;
+      const col = RARITY_COLOR[won.rarity] || '#b0c3d9';
+      caption.innerHTML = '';
+      caption.appendChild(mk('div', { class: 'co-got', style: 'color:' + col },
+        'You unboxed ', mk('b', {}, won.name), ' · ', mk('span', { class: 'co-rar' }, won.rarity)));
+      caption.appendChild(mk('div', { class: 'co-tap' }, 'tap to continue'));
+      caption.classList.add('show');
+    };
+    const close = () => { stage.hidden = true; stage.replaceChildren(); stage.removeEventListener('click', onTap); resolve(); };
+    const onTap = () => { if (done) close(); };
+    stage.addEventListener('click', onTap);
+    setTimeout(finish, 5200);
+    setTimeout(() => { if (done) close(); }, 8000);   // auto-dismiss after the reveal
+  });
+}
+
+function itemCard(it) {
+  const col = RARITY_COLOR[it.rarity] || '#b0c3d9';
+  const art = it.image
+    ? mk('div', { class: 'item-art', style: `background-image:url("${cssUrl(it.image)}")` })
+    : mk('div', { class: 'item-art placeholder' }, '🎁');
+  return mk('div', { class: 'item-card', style: '--rar:' + col },
+    art, mk('div', { class: 'item-name' }, it.name));
+}
+
+async function openInventory() {
+  const stage = $('crate-open');
+  if (!stage) return;
+  stage.replaceChildren(mk('div', { class: 'co-wrap' }, mk('div', { class: 'co-title' }, 'Loading your items…')));
+  stage.hidden = false;
+  let inv = [];
+  try { inv = await backend.listInventory(); } catch (e) { /* */ }
+  const close = () => { stage.hidden = true; stage.replaceChildren(); };
+  const grid = inv.length
+    ? mk('div', { class: 'inv-grid' }, ...inv.map(itemCard))
+    : mk('div', { class: 'crate-empty' }, 'No items yet — open a crate!');
+  stage.replaceChildren(mk('div', { class: 'co-wrap' },
+    mk('div', { class: 'co-title' }, '🎒 Your Items (' + inv.length + ')'),
+    grid,
+    mk('button', { class: 'cas-btn', type: 'button', onclick: close }, 'Close')));
+  stage.addEventListener('click', (e) => { if (e.target === stage) close(); }, { once: true });
 }
 
 // Wire the casino's static controls once.
@@ -2515,8 +2678,8 @@ async function boot() {
     document.body.classList.add('no-webgl');
   }
   // Accounts load in the background so a sleeping server never blocks the page.
-  dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow });
-  backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); });
+  dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow, cratesChanged });
+  backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); if (casinoOpen) renderCasino(); });
   backend.loadFaces().then(() => { if (hub) hub.rebuild(); syncSidebarAccount(); });   // resolve uploaded-face avatars
   backend.start().then(() => Promise.all([refreshGames(), refreshBoard(), backend.getNews().then(renderNews)])).then(() => {
     syncNewsEdit();
@@ -2543,6 +2706,8 @@ async function boot() {
       setGame: (g) => { casGame = g; renderCasino(); },
       setBet: (v) => { bet = v; clampBet(); if (casinoOpen) renderCasino(); },
       bjView: () => bjView,
+      crates: () => crateData,
+      openInventory,
     };
   }
 
