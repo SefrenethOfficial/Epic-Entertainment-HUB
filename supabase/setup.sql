@@ -636,3 +636,129 @@ create policy "episodes staff write" on public.show_episodes for all to authenti
   using (public.my_rank() in ('owner', 'admin')) with check (public.my_rank() in ('owner', 'admin'));
 grant select on public.show_episodes to anon, authenticated;
 grant insert, update, delete on public.show_episodes to authenticated;
+
+-- ------------------------------------------------- casino (bet XP)
+-- Outcomes are server-authoritative so XP can't be faked. Slots roll on the
+-- server; blackjack keeps the deck + hole card server-side (bj_rounds has no
+-- RLS policies, so only these SECURITY DEFINER functions can read it).
+create or replace function public.hub_slots(p_bet int)
+returns table(r1 int, r2 int, r3 int, payout int, xp int)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare strip int[] := array[0,0,0,0,0,0, 1,1,1,1,1,1, 2,2,2,2,2, 3,3,3,3, 4,4,4, 5,5];
+  n int := 26; v_xp int; a int; b int; c int; mult int := 0; cher int;
+begin
+  if p_bet is null or p_bet < 10 then raise exception 'Minimum bet is 10 XP'; end if;
+  if p_bet > 1000000 then raise exception 'Max bet is 1,000,000 XP'; end if;
+  select profiles.xp into v_xp from public.profiles where id = auth.uid();
+  if v_xp is null then raise exception 'Not signed in'; end if;
+  if p_bet > v_xp then raise exception 'Not enough XP'; end if;
+  a := strip[1 + floor(random()*n)::int]; b := strip[1 + floor(random()*n)::int]; c := strip[1 + floor(random()*n)::int];
+  if a = b and b = c then mult := case a when 5 then 40 when 4 then 20 when 3 then 10 when 2 then 6 else 4 end;
+  else cher := (case when a=0 then 1 else 0 end)+(case when b=0 then 1 else 0 end)+(case when c=0 then 1 else 0 end);
+       mult := case cher when 2 then 2 when 1 then 1 else 0 end; end if;
+  update public.profiles set xp = xp - p_bet + p_bet*mult where id = auth.uid() returning xp into v_xp;
+  return query select a, b, c, p_bet*mult, v_xp;
+end $$;
+grant execute on function public.hub_slots(int) to authenticated;
+
+create table if not exists public.bj_rounds (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  deck int[] not null, player int[] not null, dealer int[] not null,
+  bet int not null, state text not null default 'player', result text,
+  created_at timestamptz not null default now()
+);
+alter table public.bj_rounds enable row level security;  -- no policies: funcs only
+
+create or replace function public.bj_value(cards int[]) returns int language plpgsql immutable as $$
+declare c int; r int; total int := 0; aces int := 0;
+begin
+  if cards is null then return 0; end if;
+  foreach c in array cards loop r := (c % 13) + 1;
+    if r = 1 then aces := aces + 1; total := total + 11;
+    elsif r >= 10 then total := total + 10; else total := total + r; end if; end loop;
+  while total > 21 and aces > 0 loop total := total - 10; aces := aces - 1; end loop;
+  return total;
+end $$;
+
+create or replace function public.bj_view(r public.bj_rounds) returns jsonb language plpgsql stable as $$
+declare dealer_shown int[];
+begin
+  if r.state = 'done' then dealer_shown := r.dealer; else dealer_shown := array[r.dealer[1]]; end if;
+  return jsonb_build_object('player', to_jsonb(r.player), 'playerValue', public.bj_value(r.player),
+    'dealer', to_jsonb(dealer_shown), 'dealerValue', public.bj_value(dealer_shown),
+    'dealerHole', (r.state <> 'done'), 'state', r.state, 'result', r.result, 'bet', r.bet);
+end $$;
+
+create or replace function public.hub_bj_deal(p_bet int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare deck0 int[]; r public.bj_rounds; v_xp int; pv int; dv int;
+begin
+  if p_bet is null or p_bet < 10 then raise exception 'Minimum bet is 10 XP'; end if;
+  if p_bet > 1000000 then raise exception 'Max bet is 1,000,000 XP'; end if;
+  select profiles.xp into v_xp from public.profiles where id = auth.uid();
+  if v_xp is null then raise exception 'Not signed in'; end if;
+  if p_bet > v_xp then raise exception 'Not enough XP'; end if;
+  if exists (select 1 from public.bj_rounds where user_id = auth.uid() and state = 'player') then
+    raise exception 'Finish your current hand first'; end if;
+  deck0 := (select array_agg(g order by random()) from generate_series(0, 51) g);
+  update public.profiles set xp = xp - p_bet where id = auth.uid() returning xp into v_xp;
+  r.user_id := auth.uid(); r.player := array[deck0[1], deck0[3]]; r.dealer := array[deck0[2], deck0[4]];
+  r.deck := deck0[5:cardinality(deck0)]; r.bet := p_bet; r.state := 'player'; r.result := null;
+  pv := bj_value(r.player); dv := bj_value(r.dealer);
+  if pv = 21 or dv = 21 then r.state := 'done';
+    if pv = 21 and dv = 21 then r.result := 'push'; update public.profiles set xp = xp + p_bet where id = auth.uid() returning xp into v_xp;
+    elsif pv = 21 then r.result := 'blackjack'; update public.profiles set xp = xp + (p_bet*5)/2 where id = auth.uid() returning xp into v_xp;
+    else r.result := 'lose'; end if; end if;
+  insert into public.bj_rounds (user_id, deck, player, dealer, bet, state, result, created_at)
+    values (r.user_id, r.deck, r.player, r.dealer, r.bet, r.state, r.result, now())
+    on conflict (user_id) do update set deck=excluded.deck, player=excluded.player, dealer=excluded.dealer,
+      bet=excluded.bet, state=excluded.state, result=excluded.result, created_at=now();
+  return public.bj_view(r) || jsonb_build_object('xp', v_xp);
+end $$;
+
+create or replace function public.hub_bj_hit() returns jsonb
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare r public.bj_rounds; v_xp int; pv int;
+begin
+  select * into r from public.bj_rounds where user_id = auth.uid() and state = 'player';
+  if r.user_id is null then raise exception 'No hand in progress'; end if;
+  r.player := r.player || r.deck[1]; r.deck := r.deck[2:cardinality(r.deck)];
+  pv := bj_value(r.player);
+  if pv > 21 then r.state := 'done'; r.result := 'bust'; end if;
+  update public.bj_rounds set player=r.player, deck=r.deck, state=r.state, result=r.result where user_id = auth.uid();
+  select profiles.xp into v_xp from public.profiles where id = auth.uid();
+  return public.bj_view(r) || jsonb_build_object('xp', v_xp);
+end $$;
+
+create or replace function public.hub_bj_stand() returns jsonb
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare r public.bj_rounds; v_xp int; pv int; dv int;
+begin
+  select * into r from public.bj_rounds where user_id = auth.uid() and state = 'player';
+  if r.user_id is null then raise exception 'No hand in progress'; end if;
+  while bj_value(r.dealer) < 17 loop r.dealer := r.dealer || r.deck[1]; r.deck := r.deck[2:cardinality(r.deck)]; end loop;
+  pv := bj_value(r.player); dv := bj_value(r.dealer);
+  if dv > 21 or pv > dv then r.result := 'win'; elsif pv = dv then r.result := 'push'; else r.result := 'lose'; end if;
+  r.state := 'done';
+  if r.result = 'win' then update public.profiles set xp = xp + r.bet*2 where id = auth.uid() returning xp into v_xp;
+  elsif r.result = 'push' then update public.profiles set xp = xp + r.bet where id = auth.uid() returning xp into v_xp;
+  else select profiles.xp into v_xp from public.profiles where id = auth.uid(); end if;
+  update public.bj_rounds set dealer=r.dealer, deck=r.deck, state=r.state, result=r.result where user_id = auth.uid();
+  return public.bj_view(r) || jsonb_build_object('xp', v_xp);
+end $$;
+grant execute on function public.hub_bj_deal(int), public.hub_bj_hit(), public.hub_bj_stand() to authenticated;
+
+create or replace function public.hub_bj_current() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r public.bj_rounds; v_xp int;
+begin
+  select * into r from public.bj_rounds where user_id = auth.uid() and state = 'player';
+  select profiles.xp into v_xp from public.profiles where id = auth.uid();
+  if r.user_id is null then return jsonb_build_object('state', 'none', 'xp', v_xp); end if;
+  return public.bj_view(r) || jsonb_build_object('xp', v_xp);
+end $$;
+grant execute on function public.hub_bj_current() to authenticated;

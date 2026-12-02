@@ -447,6 +447,35 @@ export async function deleteEpisode(id) {
   if (error) throw fail(error);
 }
 
+/* ------------------------------ casino (bet XP) ----------------------------- */
+// All outcomes come from the server (it rolls the reels and holds the blackjack
+// deck), so XP can't be cheated. Each call returns the new xp, which we mirror.
+export const BET_MIN = 10;
+export const BET_MAX = 1000000;
+
+export async function slotsSpin(bet) {
+  need();
+  if (!me) throw new Error('Pick a username first.');
+  const { data, error } = await db.rpc('hub_slots', { p_bet: Math.round(bet) });
+  if (error) throw fail(error);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row) me.xp = Number(row.xp) || 0;
+  return row;   // { r1, r2, r3, payout, xp }
+}
+
+async function bjRpc(fn, args) {
+  need();
+  if (!me) throw new Error('Pick a username first.');
+  const { data, error } = await db.rpc(fn, args || {});
+  if (error) throw fail(error);
+  if (data && data.xp != null) me.xp = Number(data.xp) || 0;
+  return data;   // { player, dealer, playerValue, dealerValue, dealerHole, state, result, bet, xp }
+}
+export const bjDeal = (bet) => bjRpc('hub_bj_deal', { p_bet: Math.round(bet) });
+export const bjHit = () => bjRpc('hub_bj_hit');
+export const bjStand = () => bjRpc('hub_bj_stand');
+export const bjCurrent = () => bjRpc('hub_bj_current');
+
 /* -------------------------------- games ------------------------------- */
 
 const publicUrl = (bucket, path) => db.storage.from(bucket).getPublicUrl(path).data.publicUrl;

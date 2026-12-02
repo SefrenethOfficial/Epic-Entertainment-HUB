@@ -1090,6 +1090,192 @@ function episodesChanged(showId) {
   if (detailsShow && detailsShow.id === showId && $('th-modal') && !$('th-modal').hidden) openShowDetails(detailsShow);
 }
 
+/* ------------------------------- the casino ------------------------------- */
+// Bet XP on slots and blackjack. Every outcome comes from the server.
+let casinoOpen = false;
+let casGame = 'slots';
+let bet = 50;
+let slotBusy = false;
+let bjView = null;            // current blackjack round, or null
+const SLOT_SYM = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
+
+const casXp = () => (backend.me ? (backend.me.xp || 0) : 0);
+function clampBet() {
+  const mx = Math.min(backend.BET_MAX, casXp() || backend.BET_MAX);
+  bet = Math.max(backend.BET_MIN, Math.min(Math.round(bet), Math.max(mx, backend.BET_MIN)));
+  return bet;
+}
+function updateCasXp() { const e = $('cas-xp'); if (e) e.textContent = 'XP ' + casXp().toLocaleString(); }
+function afterCasXp() {   // reflect a balance change everywhere
+  updateCasXp(); clampBet();
+  if (hub) hub.rebuild(); renderQuickList(); syncSidebarAccount(); if (lbOpen) renderBoardPage();
+}
+
+async function openCasino() {
+  if (!$('casino')) return;
+  casinoOpen = true;
+  $('casino').hidden = false;
+  document.body.classList.add('casino-open');
+  await renderCasino();
+  const x = $('cas-close'); if (x) x.focus();
+}
+function closeCasino() {
+  casinoOpen = false;
+  if ($('casino')) $('casino').hidden = true;
+  document.body.classList.remove('casino-open');
+}
+
+async function renderCasino() {
+  updateCasXp();
+  document.querySelectorAll('.cas-tab').forEach((t) => t.classList.toggle('on', t.dataset.game === casGame));
+  const stage = $('cas-stage');
+  if (!stage) return;
+  if (!backend.me) {
+    stage.replaceChildren(mk('div', { class: 'cas-signin' },
+      mk('p', {}, 'Pick a username to play with your XP.'),
+      mk('button', { class: 'cas-btn', type: 'button', onclick: () => openAccountOrAuth() }, 'Join')));
+    return;
+  }
+  if (casGame === 'slots') renderSlots(stage); else await renderBlackjack(stage);
+}
+
+function betControls(onChange) {
+  clampBet();
+  const disp = mk('span', { class: 'bet-amt' }, bet.toLocaleString());
+  const set = (v) => { bet = v; clampBet(); disp.textContent = bet.toLocaleString(); if (onChange) onChange(); };
+  return mk('div', { class: 'cas-bet' },
+    mk('span', { class: 'bet-label' }, 'Bet'),
+    mk('button', { class: 'chip', type: 'button', onclick: () => set(bet - 10) }, '−'),
+    disp,
+    mk('button', { class: 'chip', type: 'button', onclick: () => set(bet + 10) }, '+'),
+    ...[50, 100, 500].map((v) => mk('button', { class: 'chip', type: 'button', onclick: () => set(v) }, String(v))),
+    mk('button', { class: 'chip max', type: 'button', onclick: () => set(Math.min(backend.BET_MAX, casXp())) }, 'Max'));
+}
+
+/* ---- slots ---- */
+function renderSlots(stage) {
+  const reels = [0, 1, 2].map(() => mk('div', { class: 'reel' }, mk('span', { class: 'sym' }, SLOT_SYM[0])));
+  const result = mk('div', { class: 'slot-result' }, 'Spin to play!');
+  const spinBtn = mk('button', { class: 'cas-btn big', type: 'button' }, 'SPIN');
+  spinBtn.addEventListener('click', () => spin(reels, result, spinBtn));
+  stage.replaceChildren(
+    mk('div', { class: 'slot-machine' }, mk('div', { class: 'reels' }, ...reels), result),
+    betControls(),
+    spinBtn,
+    mk('div', { class: 'paytable' },
+      mk('b', {}, '7️⃣7️⃣7️⃣'), ' ×40   ', mk('b', {}, '💎💎💎'), ' ×20   ', mk('b', {}, '⭐⭐⭐'), ' ×10   ',
+      mk('b', {}, '🔔🔔🔔'), ' ×6   ', mk('b', {}, '🍋🍋🍋 / 🍒🍒🍒'), ' ×4', mk('br', {}),
+      'two 🍒 ×2 · one 🍒 returns your bet'));
+}
+
+async function spin(reels, result, btn) {
+  if (slotBusy) return;
+  if (casXp() < bet) { toast('Not enough XP for that bet.'); return; }
+  slotBusy = true; btn.disabled = true;
+  result.textContent = '…'; result.className = 'slot-result';
+  const spinners = reels.map((r) => setInterval(() => { r.querySelector('.sym').textContent = SLOT_SYM[Math.floor(Math.random() * 6)]; }, 70));
+  let res;
+  try { res = await backend.slotsSpin(bet); }
+  catch (e) { spinners.forEach(clearInterval); result.textContent = e.message || 'Error'; result.className = 'slot-result lose'; slotBusy = false; btn.disabled = false; return; }
+  const finals = [res.r1, res.r2, res.r3];
+  await new Promise((done) => {
+    let i = 0;
+    const land = () => {
+      clearInterval(spinners[i]);
+      const el = reels[i]; el.querySelector('.sym').textContent = SLOT_SYM[finals[i]];
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+      i += 1;
+      if (i < 3) setTimeout(land, 420); else setTimeout(done, 300);
+    };
+    setTimeout(land, 500);
+  });
+  const payout = Number(res.payout) || 0;
+  if (payout > 0) { result.textContent = '🎉 WON ' + payout.toLocaleString() + ' XP!'; result.className = 'slot-result win'; }
+  else { result.textContent = '− ' + bet.toLocaleString() + ' XP'; result.className = 'slot-result lose'; }
+  afterCasXp();
+  slotBusy = false; btn.disabled = false;
+}
+
+/* ---- blackjack ---- */
+function cardEl(c) {
+  const rank = (c % 13) + 1, suit = Math.floor(c / 13), red = suit === 1 || suit === 2;
+  const R = ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' })[rank] || String(rank);
+  const S = ['♠', '♥', '♦', '♣'][suit];
+  return mk('div', { class: 'card' + (red ? ' red' : '') }, mk('span', { class: 'cr' }, R), mk('span', { class: 'cs' }, S));
+}
+
+async function renderBlackjack(stage) {
+  const dealerCards = mk('div', { class: 'bj-hand' });
+  const playerCards = mk('div', { class: 'bj-hand' });
+  const dealerVal = mk('span', { class: 'bj-val' });
+  const playerVal = mk('span', { class: 'bj-val' });
+  const msg = mk('div', { class: 'bj-msg' }, 'Place your bet and deal.');
+  const actions = mk('div', { class: 'bj-actions' });
+  const ui = { dealerCards, playerCards, dealerVal, playerVal, msg, actions };
+  stage.replaceChildren(
+    mk('div', { class: 'bj-table' },
+      mk('div', { class: 'bj-side' }, mk('div', { class: 'bj-who' }, 'Dealer ', dealerVal), dealerCards),
+      mk('div', { class: 'bj-side' }, mk('div', { class: 'bj-who' }, 'You ', playerVal), playerCards),
+      msg),
+    betControls(),
+    actions);
+  // resume an in-progress hand if there is one
+  try { const cur = await backend.bjCurrent(); bjView = (cur && cur.state === 'player') ? cur : null; } catch (e) { bjView = null; }
+  paintBj(ui);
+}
+
+function paintBj(ui) {
+  const v = bjView;
+  updateCasXp();
+  if (v) {
+    ui.playerCards.replaceChildren(...v.player.map(cardEl));
+    const dealer = v.dealer.map(cardEl);
+    if (v.dealerHole) dealer.push(mk('div', { class: 'card back' }));
+    ui.dealerCards.replaceChildren(...dealer);
+    ui.playerVal.textContent = v.playerValue;
+    ui.dealerVal.textContent = v.dealerHole ? (v.dealerValue + ' + ?') : v.dealerValue;
+    if (v.state === 'done') {
+      const m = ({ blackjack: 'Blackjack! 🎉', win: 'You win! 🎉', push: 'Push — bet returned.', lose: 'Dealer wins.', bust: 'Bust! 💥' })[v.result] || '';
+      ui.msg.textContent = m;
+      ui.msg.className = 'bj-msg ' + (['blackjack', 'win'].includes(v.result) ? 'win' : v.result === 'push' ? 'push' : 'lose');
+    } else { ui.msg.textContent = 'Hit or stand?'; ui.msg.className = 'bj-msg'; }
+  } else {
+    ui.playerCards.replaceChildren(); ui.dealerCards.replaceChildren();
+    ui.playerVal.textContent = ''; ui.dealerVal.textContent = '';
+  }
+  // actions
+  if (!v || v.state === 'done') {
+    const deal = mk('button', { class: 'cas-btn big', type: 'button' }, 'DEAL');
+    deal.addEventListener('click', () => bjFlow('deal', ui, deal));
+    ui.actions.replaceChildren(deal);
+  } else {
+    const hit = mk('button', { class: 'cas-btn', type: 'button' }, 'HIT');
+    const stand = mk('button', { class: 'cas-btn', type: 'button' }, 'STAND');
+    hit.addEventListener('click', () => bjFlow('hit', ui, hit, stand));
+    stand.addEventListener('click', () => bjFlow('stand', ui, hit, stand));
+    ui.actions.replaceChildren(hit, stand);
+  }
+}
+
+async function bjFlow(action, ui, ...btns) {
+  if (action === 'deal' && casXp() < bet) { toast('Not enough XP for that bet.'); return; }
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    if (action === 'deal') bjView = await backend.bjDeal(bet);
+    else if (action === 'hit') bjView = await backend.bjHit();
+    else bjView = await backend.bjStand();
+  } catch (e) { ui.msg.textContent = e.message || 'Error'; ui.msg.className = 'bj-msg lose'; btns.forEach((b) => { b.disabled = false; }); return; }
+  afterCasXp();
+  paintBj(ui);
+}
+
+// Wire the casino's static controls once.
+(() => {
+  const close = $('cas-close'); if (close) close.addEventListener('click', closeCasino);
+  document.querySelectorAll('.cas-tab').forEach((t) => t.addEventListener('click', () => { casGame = t.dataset.game; renderCasino(); }));
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && casinoOpen) closeCasino(); });
+})();
+
 // Wire the theater's static controls once.
 (() => {
   const close = $('th-close'); if (close) close.addEventListener('click', closeTheater);
@@ -2557,6 +2743,8 @@ function setupSidebar() {
   if (shopBtn) shopBtn.addEventListener('click', () => { openShop(); closeDrawer(); });
   const showsBtn = bar.querySelector('[data-act="shows"]');
   if (showsBtn) showsBtn.addEventListener('click', () => { openTheater(); closeDrawer(); });
+  const casinoBtn = bar.querySelector('[data-act="casino"]');
+  if (casinoBtn) casinoBtn.addEventListener('click', () => { openCasino(); closeDrawer(); });
   bar.querySelector('[data-act="request"]').addEventListener('click', () => { window.open('https://forms.gle/7CSei8ZGthE4m54b8', '_blank', 'noopener'); closeDrawer(); });
   bar.querySelector('[data-act="account"]').addEventListener('click', () => { openAccountOrAuth(); closeDrawer(); });
   const musicBtn = bar.querySelector('[data-act="music"]');
@@ -2617,6 +2805,10 @@ async function boot() {
       openTheater, closeTheater, endIntro,
       shows: () => shows,
       theaterState: () => ({ theaterActive, musicPaused: music.paused }),
+      openCasino, closeCasino,
+      setGame: (g) => { casGame = g; renderCasino(); },
+      setBet: (v) => { bet = v; clampBet(); if (casinoOpen) renderCasino(); },
+      bjView: () => bjView,
     };
   }
 
