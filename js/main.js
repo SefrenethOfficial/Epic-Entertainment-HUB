@@ -131,11 +131,9 @@ shopSong.loop = true;
 shopSong.volume = 0.55;
 shopSong.preload = 'auto';
 let shopActive = false;
-let theaterActive = false;   // the Shows tab runs its own quiet, so hush the hub beat
 
 function syncMusic() {
   if (secretActive) { music.pause(); shopSong.pause(); return; }   // the secret has taken the stage
-  if (theaterActive) { music.pause(); shopSong.pause(); return; }  // the theater keeps its own silence
   if (shopActive) {   // the shop's Friday Theme plays instead of the hub beat
     music.pause();
     if (musicOn && !document.hidden) shopSong.play().catch(() => {}); else shopSong.pause();
@@ -843,253 +841,6 @@ function afterPfpChange() {
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && shopOpen && $('pack-open') && $('pack-open').hidden) closeShop(); });
 })();
 
-/* ------------------------------ the Shows tab ----------------------------- */
-// Walk in and the Windows-95 world gives way to a little cinema: a parody
-// "EPIC PICTURES" intro, a featured hero, and Netflix-style rows of cards.
-let theaterOpen = false;
-let shows = null;              // loaded lazily
-let heroIdx = 0, heroTimer = 0;
-
-async function openTheater() {
-  if (!$('theater')) return;
-  theaterOpen = true; theaterActive = true;
-  $('theater').hidden = false;
-  document.body.classList.add('theater-open');
-  syncMusic();                 // hush the hub
-  playIntro();                 // parody opening, plays once per entry
-  try { shows = await backend.listShows(); } catch (e) { shows = shows || []; }
-  renderTheater();
-}
-function closeTheater() {
-  theaterOpen = false; theaterActive = false;
-  stopHeroRotate();
-  closeWatch();
-  if ($('th-modal')) { $('th-modal').hidden = true; $('th-modal').replaceChildren(); }
-  if ($('theater')) $('theater').hidden = true;
-  document.body.classList.remove('theater-open');
-  syncMusic();                 // bring the hub beat back
-}
-
-function playIntro() {
-  const intro = $('th-intro');
-  if (!intro) return;
-  intro.classList.remove('gone');
-  intro.replaceChildren(
-    mk('div', { class: 'th-spot l' }), mk('div', { class: 'th-spot r' }),
-    mk('div', { class: 'th-curtain l' }), mk('div', { class: 'th-curtain r' }),
-    mk('div', { class: 'th-logo' },
-      mk('div', { class: 'mark' }, 'EPIC PICTURES'),
-      mk('div', { class: 'sub' }, 'A SEFRENETH PRODUCTION')),
-    mk('div', { class: 'th-shine' }),
-    mk('button', { class: 'th-skip', type: 'button', onclick: endIntro }, 'Skip ▸'),
-  );
-  playTaDum();
-  clearTimeout(intro._t);
-  intro._t = setTimeout(endIntro, 2800);
-}
-function endIntro() {
-  const intro = $('th-intro');
-  if (!intro || intro.classList.contains('gone')) return;
-  clearTimeout(intro._t);
-  intro.classList.add('gone');
-  setTimeout(() => { if (intro.classList.contains('gone')) intro.replaceChildren(); }, 600);
-}
-
-function stars(n) {
-  const full = Math.round(n * 2) / 2;   // nearest half
-  let s = '';
-  for (let i = 1; i <= 5; i++) s += i <= full ? '★' : (i - 0.5 === full ? '⯪' : '☆');
-  return s;
-}
-
-function renderTheater() {
-  renderHero();
-  renderRows();
-}
-
-function renderHero() {
-  const host = $('th-hero');
-  if (!host) return;
-  const feats = (shows || []).filter((s) => s.featured);
-  stopHeroRotate();
-  if (!feats.length) {
-    host.style.backgroundImage = '';
-    host.replaceChildren(mk('div', { class: 'th-hero-empty' },
-      backend.isStaff() ? 'No featured title yet — add one below and tick “Feature in the hero”.' : 'Now showing: nothing yet. Check back soon!'));
-    return;
-  }
-  if (heroIdx >= feats.length) heroIdx = 0;
-  const s = feats[heroIdx];
-  host.style.backgroundImage = s.backdrop ? `url("${cssUrl(s.backdrop)}")` : (s.banner ? `url("${cssUrl(s.banner)}")` : '');
-  host.replaceChildren(
-    mk('div', { class: 'th-hero-inner' },
-      mk('div', { class: 'th-hero-kicker' }, s.kind === 'movie' ? 'FEATURED FILM' : 'FEATURED SERIES'),
-      s.banner ? mk('img', { class: 'th-hero-banner', src: s.banner, alt: s.title })
-        : mk('h2', { class: 'th-hero-title' }, s.title),
-      mk('div', { class: 'th-meta' },
-        mk('span', { class: 'th-kindtag' }, s.kind === 'movie' ? 'MOVIE' : 'SERIES'),
-        s.rating ? mk('span', { class: 'th-badge' }, s.rating) : null,
-        s.stars ? mk('span', { class: 'th-stars' }, stars(s.stars), mk('small', {}, s.stars.toFixed(1))) : null),
-      s.description ? mk('p', { class: 'th-hero-desc' }, s.description) : null,
-      mk('div', { class: 'th-hero-btns' },
-        mk('button', { class: 'th-btn play', type: 'button', onclick: () => ((s.kind === 'movie' && s.watchUrl) ? openWatch(s) : openShowDetails(s)) }, s.kind === 'movie' ? '▶  Watch' : '▶  Episodes'),
-        mk('button', { class: 'th-btn more', type: 'button', onclick: () => openShowDetails(s) }, 'More info'))),
-    feats.length > 1 ? mk('div', { class: 'th-dots' }, ...feats.map((_, i) =>
-      mk('button', { class: 'th-dot' + (i === heroIdx ? ' on' : ''), type: 'button', onclick: () => { heroIdx = i; renderHero(); } }))) : null,
-  );
-  if (feats.length > 1) heroTimer = setInterval(() => { heroIdx = (heroIdx + 1) % feats.length; renderHero(); }, 6000);
-}
-function stopHeroRotate() { if (heroTimer) { clearInterval(heroTimer); heroTimer = 0; } }
-const cssUrl = (u) => String(u).replace(/"/g, '%22');
-
-function renderRows() {
-  const host = $('th-rows');
-  if (!host) return;
-  const list = shows || [];
-  const blocks = [];
-  if (backend.isStaff()) {
-    blocks.push(mk('div', { class: 'th-manage' },
-      mk('span', {}, '🎬 Editor tools — add shows & movies, set posters, ratings and the hero'),
-      mk('button', { class: 'th-add', type: 'button', onclick: () => dialogs.openAddShow() }, '+ Add a title')));
-  }
-  const rowFor = (title, items) => items.length
-    ? mk('div', { class: 'th-row' }, mk('h3', {}, title), mk('div', { class: 'th-rowscroll' }, ...items.map(cardFor)))
-    : null;
-  const feats = list.filter((s) => s.featured);
-  blocks.push(rowFor('Featured', feats));
-  blocks.push(rowFor('Series', list.filter((s) => s.kind === 'show')));
-  blocks.push(rowFor('Movies', list.filter((s) => s.kind === 'movie')));
-  if (!list.length) blocks.push(mk('div', { class: 'th-empty' }, backend.isStaff() ? 'Nothing showing yet — add your first title above.' : 'The marquee is empty for now. Check back soon!'));
-  host.replaceChildren(...blocks.filter(Boolean));
-}
-
-function cardFor(s) {
-  const poster = mk('div', { class: 'th-poster' });
-  if (s.banner) poster.style.backgroundImage = `url("${cssUrl(s.banner)}")`;
-  else poster.appendChild(mk('span', {}, s.title));
-  return mk('div', { class: 'th-card', role: 'button', tabindex: '0', title: s.title,
-    onclick: () => openShowDetails(s),
-    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShowDetails(s); } } },
-    s.featured ? mk('div', { class: 'th-hero-badge' }, '★ HERO') : null,
-    poster,
-    mk('div', { class: 'th-card-info' },
-      mk('div', { class: 'th-card-title' }, s.title),
-      mk('div', { class: 'th-card-sub' },
-        s.stars ? mk('span', { class: 's' }, '★ ' + s.stars.toFixed(1)) : null,
-        s.rating ? mk('span', { class: 'r' }, s.rating) : null)),
-    backend.isStaff() ? mk('div', { class: 'th-card-staff' },
-      mk('button', { type: 'button', title: 'Edit', onclick: (e) => { e.stopPropagation(); dialogs.openEditShow(s); } }, '✎'),
-      mk('button', { type: 'button', title: 'Delete', onclick: (e) => { e.stopPropagation(); deleteShowFlow(s); } }, '🗑')) : null);
-}
-
-let detailsShow = null;
-function openShowDetails(s) {
-  const m = $('th-modal');
-  if (!m) return;
-  detailsShow = s;
-  const top = mk('div', { class: 'th-sheet-top' },
-    mk('button', { class: 'th-sheet-x', type: 'button', onclick: closeShowDetails }, '✕'),
-    s.banner && !s.backdrop ? mk('img', { class: 'th-hero-banner', src: s.banner, alt: s.title })
-      : mk('h2', { class: 'th-sheet-title' }, s.title));
-  if (s.backdrop) top.style.backgroundImage = `url("${cssUrl(s.backdrop)}")`;
-  const epHost = s.kind === 'show' ? mk('div', { class: 'th-eps' }, mk('p', { class: 'th-eps-load' }, 'Loading episodes…')) : null;
-  m.replaceChildren(mk('div', { class: 'th-sheet' }, top,
-    mk('div', { class: 'th-sheet-body' },
-      mk('div', { class: 'th-meta', style: 'margin-top:14px' },
-        mk('span', { class: 'th-kindtag' }, s.kind === 'movie' ? 'MOVIE' : 'SERIES'),
-        s.rating ? mk('span', { class: 'th-badge' }, s.rating) : null,
-        s.stars ? mk('span', { class: 'th-stars' }, stars(s.stars), mk('small', {}, s.stars.toFixed(1))) : null),
-      s.description ? mk('p', { class: 'th-sheet-desc' }, s.description) : mk('p', { class: 'th-sheet-desc' }, 'No description yet.'),
-      mk('div', { class: 'th-hero-btns' },
-        s.watchUrl ? mk('button', { class: 'th-btn play', type: 'button', onclick: () => openWatch(s) }, s.kind === 'movie' ? '▶  Watch' : '▶  Trailer') : null,
-        backend.isStaff() ? mk('button', { class: 'th-btn more', type: 'button', onclick: () => { closeShowDetails(); dialogs.openEditShow(s); } }, 'Edit') : null),
-      epHost)));
-  m.hidden = false;
-  if (epHost) loadEpisodeList(s, epHost);
-}
-
-async function loadEpisodeList(s, host) {
-  let eps = [];
-  try { eps = await backend.listEpisodes(s.id); } catch (e) { host.replaceChildren(mk('p', { class: 'th-eps-load' }, 'Could not load episodes.')); return; }
-  if (!eps.length) {
-    host.replaceChildren(mk('p', { class: 'th-eps-load' },
-      backend.isStaff() ? 'No episodes yet — use “Edit → Manage episodes”.' : 'No episodes posted yet.'));
-    return;
-  }
-  const bySeason = {};
-  for (const ep of eps) (bySeason[ep.season] = bySeason[ep.season] || []).push(ep);
-  host.replaceChildren(...Object.keys(bySeason).map(Number).sort((a, b) => a - b).map((sn) =>
-    mk('div', { class: 'th-season' },
-      mk('h4', {}, 'Season ' + sn),
-      ...bySeason[sn].map((ep) => mk('button', {
-        class: 'th-ep' + (ep.watchUrl ? '' : ' noplay'), type: 'button',
-        title: ep.watchUrl ? 'Play' : 'No video link yet',
-        onclick: () => ep.watchUrl
-          ? openWatch({ title: s.title + ' · S' + ep.season + 'E' + ep.episode + (ep.title ? ' · ' + ep.title : ''), watchUrl: ep.watchUrl })
-          : toast('No video link on this episode yet.'),
-      },
-        mk('span', { class: 'th-ep-n' }, 'E' + ep.episode),
-        mk('span', { class: 'th-ep-t' }, ep.title || 'Episode ' + ep.episode),
-        mk('span', { class: 'th-ep-play' }, ep.watchUrl ? '▶' : ''))))));
-}
-function closeShowDetails() { const m = $('th-modal'); if (m) { m.hidden = true; m.replaceChildren(); } detailsShow = null; }
-
-function openWatch(s) {
-  const w = $('th-watch'), frame = $('th-watch-frame'), title = $('th-watch-title');
-  if (!w || !s.watchUrl) { if (s && !s.watchUrl) toast('No video link set for this title yet.'); return; }
-  if (title) title.textContent = s.title;
-  // Always offer an "open in new tab" escape hatch (and a Drive-sharing hint).
-  const open = $('th-watch-open'), hint = $('th-watch-hint');
-  if (open) { open.href = s.watchUrl; open.hidden = false; }
-  if (hint) { hint.hidden = !isDriveUrl(s.watchUrl); hint.textContent = 'Drive file must be shared “Anyone with the link”'; }
-  frame.src = watchEmbedUrl(s.watchUrl);
-  w.hidden = false;
-}
-function closeWatch() {
-  const w = $('th-watch'), frame = $('th-watch-frame');
-  if (w) w.hidden = true;
-  if (frame) frame.src = 'about:blank';
-  const open = $('th-watch-open'), hint = $('th-watch-hint');
-  if (open) open.hidden = true;
-  if (hint) hint.hidden = true;
-}
-
-// Make common share links embeddable (YouTube, Google Drive); otherwise use as-is.
-function watchEmbedUrl(url) {
-  try {
-    const u = new URL(url, location.href);
-    const host = u.hostname.replace(/^www\./, '');
-    if (host === 'youtu.be') return 'https://www.youtube.com/embed/' + u.pathname.slice(1);
-    if (host.endsWith('youtube.com')) { const v = u.searchParams.get('v'); if (v) return 'https://www.youtube.com/embed/' + v; }
-    if (host.endsWith('drive.google.com')) {
-      // works for /file/d/<id>/..., /d/<id>, open?id=<id>, uc?id=<id>
-      const m = u.pathname.match(/\/d\/([^/]+)/);
-      const id = (m && m[1]) || u.searchParams.get('id');
-      if (id) return 'https://drive.google.com/file/d/' + id + '/preview';
-    }
-  } catch (e) { /* not a URL we rewrite */ }
-  return url;
-}
-const isDriveUrl = (url) => { try { return new URL(url, location.href).hostname.endsWith('drive.google.com'); } catch (e) { return false; } };
-
-async function deleteShowFlow(s) {
-  const yes = await dialogs.confirmWindow('Remove "' + s.title + '" from the theater?', 'Delete');
-  if (!yes) return;
-  try { await backend.deleteShow(s.id); await showsChanged(); toast('Removed ' + s.title + '.'); }
-  catch (e) { toast(e.message || 'Could not delete that.'); }
-}
-
-// Reload the catalogue after a staff change and re-render.
-async function showsChanged() {
-  try { shows = await backend.listShows(); } catch (e) { /* keep what we have */ }
-  if (theaterOpen) renderTheater();
-}
-
-// An episode was added/edited/removed — refresh the open details sheet if it's that show.
-function episodesChanged(showId) {
-  if (detailsShow && detailsShow.id === showId && $('th-modal') && !$('th-modal').hidden) openShowDetails(detailsShow);
-}
-
 /* ------------------------------- the casino ------------------------------- */
 // Bet XP on slots and blackjack. Every outcome comes from the server.
 let casinoOpen = false;
@@ -1276,18 +1027,6 @@ async function bjFlow(action, ui, ...btns) {
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && casinoOpen) closeCasino(); });
 })();
 
-// Wire the theater's static controls once.
-(() => {
-  const close = $('th-close'); if (close) close.addEventListener('click', closeTheater);
-  const wb = $('th-watch-back'); if (wb) wb.addEventListener('click', closeWatch);
-  const m = $('th-modal'); if (m) m.addEventListener('click', (e) => { if (e.target === m) closeShowDetails(); });
-  addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !theaterOpen) return;
-    if ($('th-watch') && !$('th-watch').hidden) closeWatch();
-    else if ($('th-modal') && !$('th-modal').hidden) closeShowDetails();
-    else closeTheater();
-  });
-})();
 
 // Reload the list of HUB-added games, apply play counts, sort most-played first.
 async function refreshGames() {
@@ -2741,8 +2480,6 @@ function setupSidebar() {
   }));
   const shopBtn = bar.querySelector('[data-act="shop"]');
   if (shopBtn) shopBtn.addEventListener('click', () => { openShop(); closeDrawer(); });
-  const showsBtn = bar.querySelector('[data-act="shows"]');
-  if (showsBtn) showsBtn.addEventListener('click', () => { openTheater(); closeDrawer(); });
   const casinoBtn = bar.querySelector('[data-act="casino"]');
   if (casinoBtn) casinoBtn.addEventListener('click', () => { openCasino(); closeDrawer(); });
   bar.querySelector('[data-act="request"]').addEventListener('click', () => { window.open('https://forms.gle/7CSei8ZGthE4m54b8', '_blank', 'noopener'); closeDrawer(); });
@@ -2778,7 +2515,7 @@ async function boot() {
     document.body.classList.add('no-webgl');
   }
   // Accounts load in the background so a sleeping server never blocks the page.
-  dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow, showsChanged, deleteShow: deleteShowFlow, episodesChanged });
+  dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow });
   backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); });
   backend.loadFaces().then(() => { if (hub) hub.rebuild(); syncSidebarAccount(); });   // resolve uploaded-face avatars
   backend.start().then(() => Promise.all([refreshGames(), refreshBoard(), backend.getNews().then(renderNews)])).then(() => {
@@ -2802,9 +2539,6 @@ async function boot() {
       openShop, closeShop,
       shopItems: () => shopCatalog,
       shopAudio: () => ({ shopActive, shopPlaying: !shopSong.paused, musicPaused: music.paused }),
-      openTheater, closeTheater, endIntro,
-      shows: () => shows,
-      theaterState: () => ({ theaterActive, musicPaused: music.paused }),
       openCasino, closeCasino,
       setGame: (g) => { casGame = g; renderCasino(); },
       setBet: (v) => { bet = v; clampBet(); if (casinoOpen) renderCasino(); },
