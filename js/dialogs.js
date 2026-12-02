@@ -239,7 +239,7 @@ export function openEditFace(item) {
 
 /* --------------------------- casino: crates & items --------------------------- */
 
-const CRATE_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+const rarLabel = (r) => (r === 'epoc' ? 'EPOC' : r[0].toUpperCase() + r.slice(1));
 
 // Create or edit a crate (name, price, image).
 export function openCrateEditor(crate) {
@@ -282,7 +282,7 @@ export function openCrateItems(crate) {
   let editingId = null;
 
   const name = el('input', { type: 'text', maxLength: 48, spellcheck: false, placeholder: 'Item name' });
-  const rarity = el('select', {}, ...CRATE_RARITIES.map((r) => el('option', { value: r }, r[0].toUpperCase() + r.slice(1))));
+  const rarity = el('select', {}, ...backend.CRATE_RARITIES.map((r) => el('option', { value: r }, rarLabel(r))));
   const weight = el('input', { type: 'number', min: '1', step: '1', placeholder: 'auto' });
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
   const urlIn = el('input', { type: 'url', spellcheck: false, placeholder: 'https://… item image' });

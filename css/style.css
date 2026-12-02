@@ -586,6 +586,34 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 /* rarity badge letters in the item manager */
 .ep-tag.rar-common { color: #8aa; } .ep-tag.rar-uncommon { color: #4b69ff; } .ep-tag.rar-rare { color: #8847ff; }
 .ep-tag.rar-epic { color: #d32ce6; } .ep-tag.rar-legendary { color: #c79a2e; }
+.ep-tag.rar-mythic { color: #ff4757; } .ep-tag.rar-ancient { color: #1a9e90; } .ep-tag.rar-divine { color: #b8860b; }
+.ep-tag.rar-celestial { color: #5b78d8; } .ep-tag.rar-godly { color: #c23ba8; } .ep-tag.rar-epoc { color: #c79a2e; }
+
+/* ---- animated rarity text effects (rarity labels) ---- */
+.rar-fx { display: inline-block; font-weight: 900; }
+.rar-fx-common { color: #9fb2c8; }
+.rar-fx-uncommon { color: #6f8cff; }
+.rar-fx-rare { color: #a579ff; }
+.rar-fx-epic { color: #e85cf0; }
+.rar-fx-legendary { color: #ffc04a; text-shadow: 0 0 8px rgba(255,174,57,0.6); }
+.rar-fx-mythic { color: #ff5667; text-shadow: 0 0 10px rgba(255,71,87,0.75); animation: fx-pulse 1.3s ease-in-out infinite; }
+.rar-fx-ancient { color: #2ed9c3; text-shadow: 0 0 10px rgba(46,217,195,0.7); animation: fx-glow 2s ease-in-out infinite; }
+.rar-fx-divine { background: linear-gradient(90deg, #fff6c0, #ffd700, #c9962d, #ffd700, #fff6c0); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-shine 2.6s linear infinite; }
+.rar-fx-celestial { background: linear-gradient(90deg, #7b9cff, #c3a0ff, #7b9cff); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-shine 3s linear infinite; }
+.rar-fx-godly { background: linear-gradient(90deg, #ff5de0, #ffd84d, #5efc82, #4bb3ff, #ff5de0); background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: fx-shine 2s linear infinite; }
+.rar-fx-epoc { background: linear-gradient(90deg, #ffffff, #ffd700, #ff5de0, #4bb3ff, #ffd700, #ffffff); background-size: 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: 1.5px;
+  animation: fx-shine 1.3s linear infinite, fx-pulse 1.1s ease-in-out infinite; filter: drop-shadow(0 0 8px rgba(255,215,0,0.6)); }
+@keyframes fx-shine { to { background-position: 200% 0; } }
+@keyframes fx-pulse { 0%, 100% { transform: scale(1); filter: brightness(1); } 50% { transform: scale(1.1); filter: brightness(1.35); } }
+@keyframes fx-glow { 0%, 100% { text-shadow: 0 0 6px rgba(46,217,195,0.5); } 50% { text-shadow: 0 0 16px rgba(46,217,195,0.95); } }
+/* top-tier cards get an animated glow */
+.rar-card-godly, .rar-card-epoc { animation: fx-cardglow 1.6s ease-in-out infinite; }
+@keyframes fx-cardglow { 0%, 100% { box-shadow: 0 0 10px color-mix(in srgb, var(--rar) 40%, transparent); }
+  50% { box-shadow: 0 0 26px color-mix(in srgb, var(--rar) 80%, transparent); } }
 
 /* left sidebar — the site's pages, full-height down the left */
 :root { --sidebar-w: 190px; --news-h: 30px; }

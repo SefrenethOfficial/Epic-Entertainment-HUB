@@ -1033,7 +1033,9 @@ async function bjFlow(action, ui, ...btns) {
 
 /* ---- crates (CS:GO-style cases) ---- */
 const cssUrl = (u) => String(u).replace(/"/g, '%22');   // safe interpolation into url("…")
-const RARITY_COLOR = { common: '#b0c3d9', uncommon: '#4b69ff', rare: '#8847ff', epic: '#d32ce6', legendary: '#ffae39' };
+const RARITY_COLOR = { common: '#b0c3d9', uncommon: '#4b69ff', rare: '#8847ff', epic: '#d32ce6', legendary: '#ffae39',
+  mythic: '#ff4757', ancient: '#2ed9c3', divine: '#ffd700', celestial: '#7b9cff', godly: '#ff5de0', epoc: '#ffe14d' };
+const rarName = (r) => (r === 'epoc' ? 'EPOC' : r);   // EPOC shows in full caps
 let crateData = null;     // [{ crate, items }]
 let crateBusy = false;
 
@@ -1142,10 +1144,9 @@ function playCrateOpen(poolItems, won) {
     let done = false;
     const finish = () => {
       if (done) return; done = true;
-      const col = RARITY_COLOR[won.rarity] || '#b0c3d9';
       caption.innerHTML = '';
-      caption.appendChild(mk('div', { class: 'co-got', style: 'color:' + col },
-        'You unboxed ', mk('b', {}, won.name), ' · ', mk('span', { class: 'co-rar' }, won.rarity)));
+      caption.appendChild(mk('div', { class: 'co-got' },
+        'You unboxed ', mk('b', {}, won.name), ' · ', mk('span', { class: 'co-rar rar-fx rar-fx-' + won.rarity }, rarName(won.rarity))));
       caption.appendChild(mk('div', { class: 'co-tap' }, 'tap to continue'));
       caption.classList.add('show');
     };
@@ -1216,10 +1217,10 @@ function listingCard(l) {
   const action = l.mine
     ? mk('button', { class: 'cas-btn mkt-cancel', type: 'button', onclick: () => cancelFlow(l) }, 'Cancel')
     : mk('button', { class: 'cas-btn mkt-buy', type: 'button', onclick: () => buyFlow(l) }, 'Buy');
-  return mk('div', { class: 'market-card', style: '--rar:' + col },
+  return mk('div', { class: 'market-card rar-card-' + l.rarity, style: '--rar:' + col },
     art,
     mk('div', { class: 'mkt-name' }, l.name),
-    mk('div', { class: 'mkt-rar', style: 'color:' + col }, l.rarity),
+    mk('div', { class: 'mkt-rar rar-fx rar-fx-' + l.rarity }, rarName(l.rarity)),
     mk('div', { class: 'mkt-seller' }, l.mine ? 'your listing' : 'by ' + l.seller),
     mk('div', { class: 'mkt-price' }, '💰 ' + l.price.toLocaleString() + ' XP'),
     action);

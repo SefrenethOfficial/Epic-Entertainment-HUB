@@ -341,8 +341,12 @@ export const bjCurrent = () => bjRpc('hub_bj_current');
 
 /* ---- crates (CS:GO-style cases) ---- */
 
-export const CRATE_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
-const RARITY_WEIGHT = { common: 100, uncommon: 40, rare: 16, epic: 5, legendary: 1 };
+// Base tiers, then six prestige tiers topped by EPOC (the rarest of all).
+export const CRATE_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary',
+  'mythic', 'ancient', 'divine', 'celestial', 'godly', 'epoc'];
+// Default drop weights (lower = rarer). Admins can override per item.
+const RARITY_WEIGHT = { common: 10000, uncommon: 3000, rare: 1000, epic: 300, legendary: 100,
+  mythic: 30, ancient: 10, divine: 4, celestial: 3, godly: 2, epoc: 1 };
 
 const toCrate = (r) => ({ id: r.id, name: r.name || 'Crate', image: r.image_url || null,
   price: Number(r.price) || 0, sort: Number(r.sort) || 0 });
