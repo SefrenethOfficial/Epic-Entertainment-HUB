@@ -554,6 +554,7 @@ function openAccountOrAuth() {
 // Epic Points), the whole roster for that tab, and a footer to change your
 // name or claim the daily reward.
 let lbOpen = false;
+let lbStars = null;
 
 function mk(tag, props, ...kids) {
   const n = document.createElement(tag);
@@ -570,12 +571,15 @@ function openLeaderboard() {
   if (!$('leaderboard')) return;
   lbOpen = true;
   $('leaderboard').hidden = false;
+  if (lbStars) lbStars.stop();
+  lbStars = startConstellation($('lb-stars'), { hue: 272, link: 122 });   // constellations behind the board
   renderBoardPage();
   if (backend.configured && board[board.scope] == null) refreshBoard();   // lazy first load
   const x = $('lb-close'); if (x) x.focus();
 }
 function closeLeaderboard() {
   lbOpen = false;
+  if (lbStars) { lbStars.stop(); lbStars = null; }
   if ($('leaderboard')) $('leaderboard').hidden = true;
 }
 
@@ -669,6 +673,98 @@ function onRenamed() {
   const bd = $('leaderboard');
   if (bd) bd.addEventListener('click', (e) => { if (e.target === bd) closeLeaderboard(); });   // click the dim desktop to close
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && lbOpen) closeLeaderboard(); });
+})();
+
+/* ------------------- reusable constellation background ------------------- */
+// Drifting stars that link up into constellations. Used behind the splash
+// page and the leaderboard. Returns { stop } to tear it down.
+function startConstellation(canvas, opts = {}) {
+  if (!canvas || !canvas.getContext) return { stop() {} };
+  const ctx = canvas.getContext('2d');
+  const hue = opts.hue != null ? opts.hue : 272;
+  const link = opts.link != null ? opts.link : 122;
+  let w = 0, h = 0, dpr = 1, stars = [], raf = 0, running = true;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = canvas.getBoundingClientRect();
+    w = Math.max(1, Math.round(r.width)); h = Math.max(1, Math.round(r.height));
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.min(150, Math.max(34, Math.round((w * h) / 12500)));
+    stars = [];
+    for (let i = 0; i < n; i++) stars.push({
+      x: Math.random() * w, y: Math.random() * h,
+      vx: (Math.random() - 0.5) * 0.14, vy: (Math.random() - 0.5) * 0.14,
+      r: Math.random() * 1.5 + 0.5, tw: Math.random() * Math.PI * 2,
+    });
+  }
+  function frame() {
+    if (!running) return;
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < stars.length; i++) {
+      const a = stars[i];
+      for (let j = i + 1; j < stars.length; j++) {
+        const b = stars[j];
+        const dx = a.x - b.x, dy = a.y - b.y; const d = Math.hypot(dx, dy);
+        if (d < link) {
+          ctx.strokeStyle = `hsla(${hue},85%,74%,${(1 - d / link) * 0.45})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+      }
+    }
+    ctx.shadowColor = `hsla(${hue},90%,75%,.9)`; ctx.shadowBlur = 6;
+    for (const s of stars) {
+      s.x += s.vx; s.y += s.vy; s.tw += 0.03;
+      if (s.x < 0) s.x += w; else if (s.x > w) s.x -= w;
+      if (s.y < 0) s.y += h; else if (s.y > h) s.y -= h;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${hue},90%,86%,${0.55 + Math.sin(s.tw) * 0.35})`;
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    raf = requestAnimationFrame(frame);
+  }
+  const onResize = () => resize();
+  resize();
+  window.addEventListener('resize', onResize);
+  raf = requestAnimationFrame(frame);
+  return { stop() { running = false; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); } };
+}
+
+/* ----------------------------- splash / landing ----------------------------- */
+// The modern purple constellation landing page: the epic face flies in, zooms,
+// then smashes up into the logo, and the menu pops in. Buttons lead into the HUB.
+let splashStars = null;
+let splashShown = false;
+
+function startSplashStars() { if (!splashStars) splashStars = startConstellation($('splash-stars'), { hue: 276, link: 132 }); }
+
+function showSplash(animate) {
+  const s = $('splash'); if (!s) return;
+  s.hidden = false;
+  s.classList.remove('gone');
+  if (animate) {
+    // Play the intro once. The markup ships with .intro so it runs from first
+    // paint; only force a replay if it isn't already present (e.g. after dismiss).
+    if (!s.classList.contains('intro')) { void s.offsetWidth; s.classList.add('intro'); }
+  } else {
+    s.classList.remove('intro');   // instant (no fly-in) — e.g. returning Home
+  }
+  startSplashStars();
+  splashShown = true;
+}
+function dismissSplash() {
+  const s = $('splash'); if (!s || !splashShown) return;
+  splashShown = false;
+  s.classList.add('gone');
+  setTimeout(() => { if (!splashShown) s.hidden = true; }, 650);
+}
+
+(() => {
+  const enter = $('splash-enter'); if (enter) enter.addEventListener('click', () => dismissSplash());
+  const b = $('splash-board'); if (b) b.addEventListener('click', () => { dismissSplash(); openLeaderboard(); });
+  const c = $('splash-casino'); if (c) c.addEventListener('click', () => { dismissSplash(); openCasino(); });
 })();
 
 /* ----------------------------- the face shop ----------------------------- */
@@ -2723,8 +2819,10 @@ function setupSidebar() {
   if (!bar) return;
   const closeDrawer = () => document.body.classList.remove('sidebar-open');   // only matters on narrow screens
   bar.querySelectorAll('[data-go]').forEach((btn) => btn.addEventListener('click', () => {
-    // "Scores" is its own page now; everything else is a spot on the main scroll.
+    // "Scores" is its own page; "Home" returns to the splash landing; the rest
+    // scroll the main 3D page.
     if (btn.dataset.go === 'board') openLeaderboard();
+    else if (btn.dataset.go === 'top') showSplash(false);
     else if (hub) hub.scrollToSection(btn.dataset.go);
     closeDrawer();
   }));
@@ -2744,6 +2842,8 @@ function setupSidebar() {
 }
 
 async function boot() {
+  // Show the splash landing first — unless we arrived on a direct game link.
+  if (!gameFromHash()) showSplash(true);
   renderQuickList();
   renderNews(null);     // show the default straight away; the saved text loads below
   const newsBtn = $('news-edit');
@@ -2786,6 +2886,7 @@ async function boot() {
       board: () => board,
       me: () => backend.me,
       openGame, closeGame,
+      showSplash, dismissSplash,
       openLeaderboard, closeLeaderboard,
       setBoardScope: (s) => { board.scope = s; renderBoardPage(); },
       openShop, closeShop,
