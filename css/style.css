@@ -745,7 +745,13 @@ body.game-open #casino, body.loading #casino { display: none !important; }
   background: linear-gradient(90deg,#ffffff 0%,#e7c9ff 45%,#c026d3 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   text-shadow: 0 2px 30px rgba(192,38,211,.25); }
 .splash-title span { background: linear-gradient(90deg,#ffd76a,#ff7ae0); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.splash-sub { margin: 0 0 6px; color: #c9b8ec; font: 500 clamp(13px,2.4vw,17px) var(--ui); }
+.splash-subline { display: flex; align-items: center; gap: 8px; justify-content: center; margin-bottom: 6px; }
+.splash-sub { margin: 0; color: #c9b8ec; font: 500 clamp(13px,2.4vw,17px) var(--ui); }
+.splash-edit { width: 26px; height: 26px; border-radius: 8px; cursor: pointer; color: #e7deff;
+  border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); font: 12px sans-serif;
+  transition: background .15s, transform .1s; }
+.splash-edit:hover { background: rgba(139,92,246,.45); }
+.splash-edit:active { transform: scale(.9); }
 .splash-menu { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .splash-btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: #efe8ff;
   border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); backdrop-filter: blur(6px);
@@ -765,34 +771,33 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .social-btn:hover { transform: translateY(-4px) scale(1.06); background: rgba(255,255,255,.14); box-shadow: 0 12px 26px rgba(0,0,0,.4); }
 .social-btn:active { transform: scale(.95); }
 
-/* intro animation: epic face flies in, zooms, then smashes up into place */
-#splash.intro #splash-face { opacity: 0; animation: faceIntro 2.2s cubic-bezier(.2,.72,.25,1) forwards; }
-#splash.intro .smash-ring { animation: smashRing .7s 2.02s ease-out forwards; }
-#splash.intro .splash-stage { animation: smashShake .5s 2.0s ease-in-out; }
-#splash.intro .splash-title { opacity: 0; animation: popUp .55s 2.12s cubic-bezier(.2,1.5,.4,1) forwards; }
-#splash.intro .splash-sub   { opacity: 0; animation: popUp .55s 2.26s cubic-bezier(.2,1.4,.4,1) forwards; }
-#splash.intro .splash-menu  { opacity: 0; animation: popUp .55s 2.4s cubic-bezier(.2,1.4,.4,1) forwards; }
-#splash.intro .splash-social{ opacity: 0; animation: popUp .55s 2.56s cubic-bezier(.2,1.4,.4,1) forwards; }
+/* intro animation: the epic face flies up, zooms in, then smashes into place */
+#splash.intro #splash-face { opacity: 0; animation: faceIntro 1.9s cubic-bezier(.18,.7,.28,1) forwards; }
+#splash.intro .smash-ring  { animation: smashRing .6s 1.72s ease-out forwards; }
+#splash.intro .splash-stage { animation: smashShake .42s 1.74s ease-out; }
+#splash.intro .splash-title   { opacity: 0; animation: popUp .5s 1.86s cubic-bezier(.2,1.5,.4,1) forwards; }
+#splash.intro .splash-subline { opacity: 0; animation: popUp .5s 1.98s cubic-bezier(.2,1.4,.4,1) forwards; }
+#splash.intro .splash-menu    { opacity: 0; animation: popUp .5s 2.1s  cubic-bezier(.2,1.4,.4,1) forwards; }
+#splash.intro .splash-social  { opacity: 0; animation: popUp .5s 2.24s cubic-bezier(.2,1.4,.4,1) forwards; }
 
 @keyframes faceIntro {
-  0%   { transform: translateY(440px) scale(.22) rotate(-35deg); opacity: 0; }
-  12%  { opacity: 1; }
-  40%  { transform: translateY(180px) scale(2.7) rotate(9deg); opacity: 1; }
-  56%  { transform: translateY(168px) scale(2.9) rotate(-5deg); }
-  78%  { transform: translateY(10px)  scale(1.12) rotate(3deg); opacity: 1; }
-  90%  { transform: translateY(-18px) scale(.88) rotate(-1deg); opacity: 1; }
-  100% { transform: translateY(0)     scale(1) rotate(0); opacity: 1; }
+  0%   { transform: translateY(72vh) scale(.34); opacity: 0; }
+  18%  { opacity: 1; }
+  46%  { transform: translateY(0) scale(1.85); opacity: 1; }
+  62%  { transform: translateY(0) scale(1.85); opacity: 1; }
+  80%  { transform: translateY(-22px) scale(2.02); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
 }
-@keyframes smashRing { 0% { opacity: .9; transform: scale(.3); } 100% { opacity: 0; transform: scale(5); } }
+@keyframes smashRing { 0% { opacity: .85; transform: scale(.35); } 100% { opacity: 0; transform: scale(4.6); } }
 @keyframes smashShake {
   0%,100% { transform: translate(0,0); }
-  20% { transform: translate(-7px, 4px); } 40% { transform: translate(6px, -5px); }
-  60% { transform: translate(-5px, 3px); } 80% { transform: translate(4px, -2px); }
+  25% { transform: translate(-5px, 3px); } 50% { transform: translate(5px, -3px); }
+  75% { transform: translate(-3px, 2px); }
 }
-@keyframes popUp { 0% { opacity: 0; transform: translateY(26px) scale(.92); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes popUp { 0% { opacity: 0; transform: translateY(22px) scale(.94); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
-  #splash.intro #splash-face, #splash.intro .splash-title, #splash.intro .splash-sub,
+  #splash.intro #splash-face, #splash.intro .splash-title, #splash.intro .splash-subline,
   #splash.intro .splash-menu, #splash.intro .splash-social { animation: none; opacity: 1; }
   #splash.intro .smash-ring, #splash.intro .splash-stage { animation: none; }
   .splash-glow { animation: none; }

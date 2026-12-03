@@ -738,12 +738,37 @@ function startConstellation(canvas, opts = {}) {
 let splashStars = null;
 let splashShown = false;
 
+// The splash tagline. Staff can set one or more lines; the page alternates
+// between them each time it's shown. Default: "mmmmmmmmm pizza".
+const DEFAULT_SPLASH = 'mmmmmmmmm pizza';
+let currentSplash = '';
+let splashIdx = 0;
+try { splashIdx = parseInt(localStorage.getItem('eehub-splash-i'), 10) || 0; } catch (e) { /* storage off */ }
+let shownIdx = splashIdx;
+
+function splashLines() {
+  return (currentSplash || DEFAULT_SPLASH).split('\n').map((s) => s.trim()).filter(Boolean);
+}
+function renderSplashSub() {
+  const sub = $('splash-sub'); if (!sub) return;
+  const lines = splashLines();
+  sub.textContent = lines.length ? lines[shownIdx % lines.length] : DEFAULT_SPLASH;
+}
+function advanceSplash() {
+  splashIdx = (splashIdx + 1) % 100000;
+  try { localStorage.setItem('eehub-splash-i', String(splashIdx)); } catch (e) { /* storage off */ }
+}
+
 function startSplashStars() { if (!splashStars) splashStars = startConstellation($('splash-stars'), { hue: 276, link: 132 }); }
 
 function showSplash(animate) {
   const s = $('splash'); if (!s) return;
   s.hidden = false;
   s.classList.remove('gone');
+  shownIdx = splashIdx;        // pick this visit's tagline, then advance for next time
+  renderSplashSub();
+  advanceSplash();
+  syncSplashEdit();
   if (animate) {
     // Play the intro once. The markup ships with .intro so it runs from first
     // paint; only force a replay if it isn't already present (e.g. after dismiss).
@@ -753,6 +778,12 @@ function showSplash(animate) {
   }
   startSplashStars();
   splashShown = true;
+}
+
+// Show the ✎ tagline editor only to Owners/Admins.
+function syncSplashEdit() {
+  const btn = $('splash-edit');
+  if (btn) btn.hidden = !backend.isStaff();
 }
 function dismissSplash() {
   const s = $('splash'); if (!s || !splashShown) return;
@@ -765,6 +796,11 @@ function dismissSplash() {
   const enter = $('splash-enter'); if (enter) enter.addEventListener('click', () => dismissSplash());
   const b = $('splash-board'); if (b) b.addEventListener('click', () => { dismissSplash(); openLeaderboard(); });
   const c = $('splash-casino'); if (c) c.addEventListener('click', () => { dismissSplash(); openCasino(); });
+  const e = $('splash-edit'); if (e) e.addEventListener('click', () => dialogs.openSplashText(currentSplash || DEFAULT_SPLASH, async (text) => {
+    await backend.setSplashText(text);
+    currentSplash = text;
+    renderSplashSub();
+  }));
 })();
 
 /* ----------------------------- the face shop ----------------------------- */
@@ -2868,10 +2904,14 @@ async function boot() {
   dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow, cratesChanged,
     pointsChanged: () => { refreshBoard(); },
     listed: async () => { if (invRepaint) await invRepaint(); await marketChanged(); } });
-  backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); if (casinoOpen) renderCasino(); });
+  backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSplashEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); if (casinoOpen) renderCasino(); });
   backend.loadFaces().then(() => { if (hub) hub.rebuild(); syncSidebarAccount(); });   // resolve uploaded-face avatars
-  backend.start().then(() => Promise.all([refreshGames(), refreshBoard(), backend.getNews().then(renderNews)])).then(() => {
+  backend.start().then(() => Promise.all([refreshGames(), refreshBoard(),
+    backend.getNews().then(renderNews),
+    backend.getSplashText().then((t) => { currentSplash = t || ''; if (splashShown) renderSplashSub(); }),
+  ])).then(() => {
     syncNewsEdit();
+    syncSplashEdit();
     const linked = gameFromHash();           // a share link to a HUB-added game
     if (linked && !playing) openGame(linked);
   });

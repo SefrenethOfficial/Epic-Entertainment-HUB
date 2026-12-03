@@ -628,6 +628,22 @@ export async function setNews(text) {
   if (error) throw fail(error);
 }
 
+// The splash-page tagline(s). One per line; the page alternates between them.
+// Everyone reads it; Owners/Admins edit it.
+export async function getSplashText() {
+  if (!db) return null;
+  const { data, error } = await db.from('settings').select('value').eq('key', 'splash').maybeSingle();
+  if (error) return null;
+  return data ? data.value : null;
+}
+
+export async function setSplashText(text) {
+  need();
+  if (!isStaff()) throw new Error('Only Owners and Admins can edit the splash tagline.');
+  const { error } = await db.from('settings').upsert({ key: 'splash', value: String(text).slice(0, 1000), updated_at: new Date().toISOString() });
+  if (error) throw fail(error);
+}
+
 /* ------------------------------ play counts ---------------------------- */
 
 // Map of game key -> play count, for sorting the list. Readable signed out.

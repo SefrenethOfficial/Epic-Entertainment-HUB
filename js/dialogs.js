@@ -606,6 +606,31 @@ export function openNews(current, onSave) {
   box.focus();
 }
 
+// Edit the splash-page tagline(s). One per line; the splash alternates between
+// them each time it's shown.
+export function openSplashText(current, onSave) {
+  if (!backend.isStaff()) return hooks.toast('Only Owners and Admins can edit the tagline.');
+  const box = el('textarea', { rows: 5, value: current || '', spellcheck: false });
+  const status = el('p', { className: 'win-status', role: 'alert' });
+  const form = el('form', { className: 'win-form', onsubmit: (e) => {
+    e.preventDefault();
+    run(form, status, 'Saving…', async () => {
+      await onSave(box.value);
+      dlg.close();
+      hooks.toast('Tagline updated!');
+    });
+  } },
+    el('p', { className: 'win-small' }, 'One tagline per line. The splash page shows a different one each time it opens.'),
+    box,
+    status,
+    el('div', { className: 'win-actions' },
+      el('button', { type: 'button', className: 'win-btn', onclick: () => dlg.close() }, 'Cancel'),
+      el('button', { type: 'submit', className: 'win-btn primary' }, 'Save')),
+  );
+  const dlg = openWindow('Edit the Tagline', form, 420);
+  box.focus();
+}
+
 /* -------------------------------- comments ------------------------------- */
 
 function timeAgo(iso) {
