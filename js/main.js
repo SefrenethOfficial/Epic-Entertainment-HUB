@@ -299,9 +299,15 @@ let allGames = [...GAMES];
 // The standalone page ranks by XP (all-time), Diamonds and Epic Points.
 const board = { scope: 'all', all: null, diamonds: null, epic: null };
 const BOARD_TABS = [
-  { scope: 'all', label: 'XP', unit: 'XP', blurb: 'Earned by playing games' },
-  { scope: 'diamonds', label: 'Diamonds', unit: '💎', blurb: 'Daily rewards & streaks' },
-  { scope: 'epic', label: 'Epic Points', unit: 'EP', blurb: 'Harvested in the Epic Clicker' },
+  { scope: 'all', label: 'XP', unit: 'XP',
+    blurb: 'Earned by playing games',
+    how: ['Play any game: +15 XP each time — replays count too!', 'Stay in a game: +1 XP every minute you play', 'Try a new game each day: +20 XP bonus the first time'] },
+  { scope: 'diamonds', label: 'Diamonds', unit: '💎',
+    blurb: 'Daily rewards & streaks',
+    how: ['Claim the daily reward: +10 💎 and up', 'Keep a daily streak going: bigger rewards, up to +100 💎', 'Rack up play time: +1 💎 every 10 minutes in a game'] },
+  { scope: 'epic', label: 'Epic Points', unit: 'EP',
+    blurb: 'Harvested in the Epic Clicker',
+    how: ['Open the Epic Clicker and start clicking', 'Buy upgrades to earn faster', 'Your best score is banked automatically'] },
 ];
 
 /* ---- active play time: fuels XP (1/min) and diamonds (1/10min) ---- */
@@ -429,7 +435,8 @@ async function openGame(game) {
   backend.recordPlay(game.id);        // count this play (built-in or added)
   game.plays = (game.plays || 0) + 1;
   if (backend.me) {
-    backend.reportVariety(game.id);   // first play of this game today earns a bonus
+    backend.awardPlay(game.id);       // flat XP for this play — every time, replays included
+    backend.reportVariety(game.id);   // first play of this game today earns an extra bonus
     startActiveTracking();
   }
   loader.show('Loading ' + game.title, nextLoadingImage());
@@ -587,6 +594,16 @@ function renderBoardPage() {
 
   if (unitEl) unitEl.textContent = active.unit === '💎' ? 'Diamonds' : active.label;
 
+  // how to earn this point type
+  const howEl = $('lb-howto');
+  if (howEl) {
+    howEl.replaceChildren(
+      mk('span', { class: 'lb-how-head' }, 'How to earn ' + (active.unit === '💎' ? 'Diamonds' : active.label) + ':'),
+      mk('ul', { class: 'lb-how-list' }, ...(active.how || []).map((h) => mk('li', {}, h))));
+  }
+
+  const iAmOwner = backend.me && backend.me.rank === 'owner';
+
   // the roster
   const rows = board[board.scope];
   if (!backend.configured) {
@@ -604,10 +621,17 @@ function renderBoardPage() {
         mk('img', { class: 'lb-av', src: backend.pfpSrc(p.pfp), alt: '', draggable: false }),
         p.username + (mine ? ' (you)' : ''),
         badge ? mk('span', { class: 'lb-badge' }, badge) : null);
+      const scoreTd = mk('td', { class: 'lb-sc' },
+        (p.score || 0).toLocaleString() + ' ' + active.unit,
+        iAmOwner ? mk('button', {
+          class: 'lb-edit', type: 'button', title: 'Edit ' + p.username + '’s points',
+          'aria-label': 'Edit ' + p.username + '’s points',
+          onclick: () => dialogs.openEditPoints(p.username),
+        }, '✎') : null);
       return mk('tr', { class: mine ? 'lb-me' : '' },
         mk('td', { class: 'lb-rk' + medal }, '#' + (i + 1)),
         nameTd,
-        mk('td', { class: 'lb-sc' }, (p.score || 0).toLocaleString() + ' ' + active.unit));
+        scoreTd);
     }));
   }
 
@@ -2742,6 +2766,7 @@ async function boot() {
   }
   // Accounts load in the background so a sleeping server never blocks the page.
   dialogs.setHooks({ toast, gamesChanged: refreshGames, renamed: onRenamed, facesChanged, deleteFace: deleteFaceFlow, cratesChanged,
+    pointsChanged: () => { refreshBoard(); },
     listed: async () => { if (invRepaint) await invRepaint(); await marketChanged(); } });
   backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); if (casinoOpen) renderCasino(); });
   backend.loadFaces().then(() => { if (hub) hub.rebuild(); syncSidebarAccount(); });   // resolve uploaded-face avatars

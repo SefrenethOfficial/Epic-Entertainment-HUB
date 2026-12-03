@@ -403,6 +403,48 @@ export function openMembers() {
   });
 }
 
+/* --------------------------- owner: edit points -------------------------- */
+// Owner-only. Set a player's XP, Diamonds and Epic Points by hand.
+export function openEditPoints(username) {
+  if (!(backend.me && backend.me.rank === 'owner')) return hooks.toast('Only the Owner can edit points.');
+
+  const xp = el('input', { type: 'number', min: '0', step: '1', required: true, inputMode: 'numeric' });
+  const diamonds = el('input', { type: 'number', min: '0', step: '1', required: true, inputMode: 'numeric' });
+  const epic = el('input', { type: 'number', min: '0', step: '1', required: true, inputMode: 'numeric' });
+  const status = el('p', { className: 'win-status', role: 'alert' }, 'Loading…');
+  const form = el('form', { className: 'win-form' },
+    field('XP', xp),
+    field('Diamonds 💎', diamonds),
+    field('Epic Points', epic),
+    status,
+    el('div', { className: 'win-actions' },
+      el('button', { type: 'button', className: 'win-btn', onclick: () => dlg.close() }, 'Cancel'),
+      el('button', { type: 'submit', className: 'win-btn primary' }, 'Save')));
+
+  const dlg = openWindow('Edit points — ' + username, form, 320);
+  [xp, diamonds, epic].forEach((i) => { i.disabled = true; });
+
+  backend.getPoints(username).then((p) => {
+    if (!p) { status.className = 'win-status error'; status.textContent = 'Player not found.'; return; }
+    xp.value = p.xp; diamonds.value = p.diamonds; epic.value = p.epic;
+    [xp, diamonds, epic].forEach((i) => { i.disabled = false; });
+    status.className = 'win-status'; status.textContent = '';
+    xp.focus();
+  }).catch((err) => { status.className = 'win-status error'; status.textContent = err.message; });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    run(form, status, 'Saving…', async () => {
+      await backend.setPoints(username, {
+        xp: Number(xp.value), diamonds: Number(diamonds.value), epic: Number(epic.value),
+      });
+      hooks.toast('Updated ' + username + '’s points.');
+      if (hooks.pointsChanged) hooks.pointsChanged();
+      dlg.close();
+    });
+  });
+}
+
 /* ------------------------------- add a game ------------------------------ */
 
 export function openAddGame() {

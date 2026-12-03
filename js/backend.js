@@ -733,6 +733,47 @@ export async function reportVariety(gameKey) {
   return Boolean(row && row.awarded);
 }
 
+// Flat XP for opening a game — every play, replays included (server rate-limits
+// to once every 20s so it can't be farmed by opening and closing instantly).
+export const PLAY_XP = 15;
+export async function awardPlay(gameKey) {
+  if (!db || !me || !gameKey) return false;
+  const { data, error } = await db.rpc('hub_award_play', { p_game_key: String(gameKey) });
+  if (error) return false;
+  const row = data && data[0];
+  if (row) { me.xp = row.xp; me.weeklyXp = row.weekly_xp; }
+  return Boolean(row && row.awarded);
+}
+
+// Read one player's current point totals (public, readable by anyone).
+export async function getPoints(username) {
+  if (!db || !username) return null;
+  const { data, error } = await db.from('profiles')
+    .select('username, xp, diamonds, epic_points').ilike('username', String(username).replace(/_/g, '\\_')).limit(1);
+  if (error) throw fail(error);
+  const r = data && data[0];
+  return r ? { username: r.username, xp: Number(r.xp) || 0, diamonds: Number(r.diamonds) || 0, epic: Number(r.epic_points) || 0 } : null;
+}
+
+// Owner-only: set a player's XP, Diamonds and Epic Points by hand. Pass numbers;
+// leave a field undefined to keep it. Returns the saved totals.
+export async function setPoints(username, { xp, diamonds, epic } = {}) {
+  need();
+  const { data, error } = await db.rpc('hub_set_points', {
+    p_username: String(username),
+    p_xp: xp == null ? null : Math.max(0, Math.round(xp)),
+    p_diamonds: diamonds == null ? null : Math.max(0, Math.round(diamonds)),
+    p_epic: epic == null ? null : Math.max(0, Math.round(epic)),
+  });
+  if (error) throw fail(error);
+  const row = data && data[0];
+  // If the Owner edited their own totals, keep the local copy in step.
+  if (row && me && me.username && me.username.toLowerCase() === String(username).toLowerCase()) {
+    me.xp = row.xp; me.diamonds = row.diamonds; me.epicPoints = Number(row.epic_points) || 0;
+  }
+  return row;
+}
+
 // Claim today's daily reward. Returns { claimed, reward, streak } or null.
 export async function claimDaily() {
   need();

@@ -896,3 +896,74 @@ begin
     'price', lst.price, 'xp', v_xp);
 end $$;
 grant execute on function public.hub_market_list(uuid, int), public.hub_market_cancel(uuid), public.hub_market_buy(uuid) to authenticated;
+
+-- =====================================================================
+-- Points update: XP for every play, everyone on the board, owner edits
+-- ---------------------------------------------------------------------
+-- 1) Replaying a game earns XP. hub_award_variety already gives a one-per-
+--    day-per-game bonus; this adds a flat bonus for EVERY play (replays
+--    included), rate-limited to once every 20s so it can't be farmed by
+--    opening and closing instantly.
+alter table public.profiles add column if not exists last_play_award timestamptz;
+
+create or replace function public.hub_award_play(p_game_key text)
+returns table(awarded boolean, xp int, weekly_xp int)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare did boolean := false; last_at timestamptz; gain int := 15;
+begin
+  if auth.uid() is null then return query select false, 0, 0; return; end if;
+  select last_play_award into last_at from public.profiles where id = auth.uid();
+  if last_at is null or now() - last_at >= interval '20 seconds' then
+    perform public.hub_add_xp(gain);
+    update public.profiles set last_play_award = now() where id = auth.uid();
+    did := true;
+  end if;
+  return query select did, p.xp, p.weekly_xp from public.profiles p where p.id = auth.uid();
+end; $$;
+revoke execute on function public.hub_award_play(text) from public, anon;
+grant  execute on function public.hub_award_play(text) to authenticated;
+
+-- 2) Every account shows on every tab, even with zero in that column, so a
+--    brand-new player still appears (sorted to the bottom). Drop the >0 filters.
+drop view if exists public.hub_board_alltime;  drop view if exists public.hub_board_diamonds;
+drop view if exists public.hub_board_epic;      drop view if exists public.hub_board_weekly;
+create view public.hub_board_alltime with (security_invoker = true) as
+  select username, rank, pfp, xp as score from public.profiles order by xp desc, username limit 500;
+create view public.hub_board_diamonds with (security_invoker = true) as
+  select username, rank, pfp, diamonds as score from public.profiles order by diamonds desc, username limit 500;
+create view public.hub_board_epic with (security_invoker = true) as
+  select username, rank, pfp, epic_points as score from public.profiles order by epic_points desc, username limit 500;
+create view public.hub_board_weekly with (security_invoker = true) as
+  select username, rank, pfp, weekly_xp as score from public.profiles
+  where week_key = public.hub_week_key() order by weekly_xp desc, username limit 500;
+grant select on public.hub_board_alltime, public.hub_board_diamonds,
+  public.hub_board_epic, public.hub_board_weekly to anon, authenticated;
+
+-- 3) The Owner can set any player's XP, Diamonds and Epic Points by hand.
+--    Column grants only allow username/rank to be updated directly, so this
+--    goes through a SECURITY DEFINER function gated on the owner rank.
+create or replace function public.hub_set_points(
+  p_username text, p_xp int, p_diamonds int, p_epic bigint)
+returns table(username text, xp int, diamonds int, epic_points bigint)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare wk int := public.hub_week_key();
+begin
+  if public.my_rank() is distinct from 'owner' then
+    raise exception 'Only the Owner can edit points';
+  end if;
+  update public.profiles
+     set xp = greatest(0, coalesce(p_xp, xp)),
+         weekly_xp = greatest(0, (case when week_key = wk then weekly_xp else 0 end)
+                     + (greatest(0, coalesce(p_xp, xp)) - xp)),
+         week_key = wk,
+         diamonds = greatest(0, coalesce(p_diamonds, diamonds)),
+         epic_points = greatest(0, coalesce(p_epic, epic_points))
+   where lower(username) = lower(p_username);
+  if not found then raise exception 'No player called %', p_username; end if;
+  return query select p.username, p.xp, p.diamonds, p.epic_points
+    from public.profiles p where lower(p.username) = lower(p_username);
+end; $$;
+revoke execute on function public.hub_set_points(text, int, int, bigint) from public, anon;
+grant  execute on function public.hub_set_points(text, int, int, bigint) to authenticated;
