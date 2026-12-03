@@ -132,8 +132,20 @@ shopSong.volume = 0.55;
 shopSong.preload = 'auto';
 let shopActive = false;
 
+// The splash landing page has its own song ("Fits Me Like A Glove").
+const splashSong = new Audio('assets/splash-theme.mp3');
+splashSong.loop = true;
+splashSong.volume = 0.6;
+splashSong.preload = 'auto';
+
 function syncMusic() {
-  if (secretActive) { music.pause(); shopSong.pause(); return; }   // the secret has taken the stage
+  if (secretActive) { music.pause(); shopSong.pause(); splashSong.pause(); return; }   // the secret has taken the stage
+  if (splashShown) {   // the splash plays its own song while it's up
+    music.pause(); shopSong.pause();
+    if (musicOn && !document.hidden) splashSong.play().catch(() => {}); else splashSong.pause();
+    return;
+  }
+  splashSong.pause();
   if (shopActive) {   // the shop's Friday Theme plays instead of the hub beat
     music.pause();
     if (musicOn && !document.hidden) shopSong.play().catch(() => {}); else shopSong.pause();
@@ -776,8 +788,8 @@ function showSplash(animate) {
   } else {
     s.classList.remove('intro');   // instant (no fly-in) — e.g. returning Home
   }
-  startSplashStars();
   splashShown = true;
+  syncMusic();                     // hand the speakers to the splash song
 }
 
 // Show the ✎ tagline editor only to Owners/Admins.
@@ -788,6 +800,7 @@ function syncSplashEdit() {
 function dismissSplash() {
   const s = $('splash'); if (!s || !splashShown) return;
   splashShown = false;
+  syncMusic();                     // hand the speakers back to the hub music
   s.classList.add('gone');
   setTimeout(() => { if (!splashShown) s.hidden = true; }, 650);
 }
