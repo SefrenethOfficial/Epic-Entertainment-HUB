@@ -841,3 +841,70 @@ body.game-open #casino, body.loading #casino { display: none !important; }
   #splash.intro .smash-ring, #splash.intro .splash-stage { animation: none; }
   #splash { animation: none; }
 }
+
+/* ========================= versus (multiplayer) ========================= */
+.cas-btn.sm { padding: 7px 14px; font-size: 13px; box-shadow: 0 3px 0 #a9741a; }
+.cas-btn.ghost { background: linear-gradient(#4d2770, #3a1d55); color: #fff; box-shadow: 0 4px 0 #26133b; }
+.cas-btn.cancel { background: linear-gradient(#b0506f, #83344f); color: #fff; box-shadow: 0 3px 0 #5e2439; }
+.vs-wrap { width: min(560px, 94vw); display: flex; flex-direction: column; gap: 16px; }
+.vs-toggle { display: flex; gap: 8px; justify-content: center; }
+.vs-tab { flex: 1; max-width: 220px; border: 1px solid #3c2452; background: #1f1030; color: #cbb6e0; cursor: pointer;
+  padding: 11px; border-radius: 10px; font: 800 14px var(--sans); }
+.vs-tab.on { background: linear-gradient(#4a2770, #2a1442); color: #fff; border-color: #e0bb3a; }
+.vs-create { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+  background: rgba(255,255,255,.04); border: 1px solid #3c2452; border-radius: 12px; padding: 12px; }
+.vs-cl { color: #cbb6e0; font: 700 13px var(--sans); }
+.vs-bet { width: 92px; background: #000; color: #ffd84d; font: 900 16px var(--mono, monospace); border: 0; border-radius: 6px; padding: 7px 10px; text-align: center; }
+.vs-max { background: #1f1030; color: #fff; border: 1px solid #3c2452; border-radius: 6px; padding: 7px; font: 700 13px var(--sans); }
+.vs-section { display: flex; flex-direction: column; gap: 7px; }
+.vs-head { color: #b79fd0; font: 800 12px var(--sans); letter-spacing: 1px; text-transform: uppercase; }
+.vs-list { display: flex; flex-direction: column; gap: 6px; }
+.vs-row { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 10px; padding: 9px 12px; }
+.vs-host { flex: 1; color: #fff; font: 700 14px var(--sans); }
+.vs-pot { color: #ffd84d; font: 800 13px var(--sans); }
+.vs-bet-tag { color: #9a86b8; font: 600 12px var(--sans); }
+.vs-empty { color: #9a86b8; font: 13px var(--sans); font-style: italic; padding: 8px 2px; }
+
+.vs-match { width: min(560px, 94vw); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.vs-bar { display: flex; align-items: center; gap: 12px; width: 100%; }
+.vs-back { background: none; border: 0; color: #cbb6e0; cursor: pointer; font: 700 14px var(--sans); }
+.vs-back:hover { color: #fff; }
+.vs-title { flex: 1; text-align: center; color: #fff; font: 900 18px var(--sans); }
+.vs-players { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.vs-chip { background: #1f1030; border: 1px solid #3c2452; color: #d7c7ea; border-radius: 999px; padding: 5px 13px; font: 700 13px var(--sans); }
+.vs-chip.turn { background: linear-gradient(#ffd84d, #e0a92d); color: #3a2400; border-color: transparent; }
+.vs-status { color: #e8d9ff; font: 800 15px var(--sans); text-align: center; min-height: 20px; }
+.vs-status.done { color: #7CFC58; }
+.vs-sub { color: #9a86b8; font: 13px var(--sans); text-align: center; }
+.vs-controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* chess */
+.chess-wrap { display: flex; flex-direction: column; gap: 12px; align-items: center; width: 100%; }
+.chess-board { width: min(90vw, 440px); aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+  border: 4px solid #2a1442; border-radius: 6px; box-shadow: 0 8px 26px rgba(0,0,0,.5); overflow: hidden; }
+.sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.sq.lt { background: #f0d9b5; } .sq.dk { background: #b58863; }
+.sq.sel { background: #f6eb72 !important; } .sq.lastmv { box-shadow: inset 0 0 0 100px rgba(246,235,114,.32); }
+.pc { font-size: clamp(26px, 8vw, 42px); line-height: 1; user-select: none; }
+.pc.wpc { color: #fff; text-shadow: 0 0 1px #000, 1px 1px 0 #333, -1px -1px 0 #333, 1px -1px 0 #333, -1px 1px 0 #333; }
+.pc.bpc { color: #1b1b1b; text-shadow: 0 1px 1px rgba(255,255,255,.25); }
+.dot { position: absolute; width: 26%; height: 26%; border-radius: 50%; background: rgba(40,20,10,.35); }
+.dot.cap { width: 86%; height: 86%; background: none; border: 5px solid rgba(40,20,10,.35); box-sizing: border-box; }
+
+/* blackjack battle royale */
+.br-wrap { display: flex; flex-direction: column; gap: 12px; align-items: center; width: 100%; }
+.br-dealer { color: #d7c7ea; font: 700 13px var(--sans); background: rgba(255,255,255,.05); border-radius: 999px; padding: 7px 16px; }
+.br-seats { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; }
+.br-seat { min-width: 128px; background: linear-gradient(#2a1540, #1c0e30); border: 2px solid #3c2452; border-radius: 12px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 6px; align-items: center; transition: border-color .2s, box-shadow .2s; }
+.br-seat.turn { border-color: #ffd84d; box-shadow: 0 0 16px rgba(255,216,77,.4); }
+.br-seat.me .br-nm { color: #ffd84d; }
+.br-seat.st-bust { opacity: .6; border-color: #a04a63; }
+.br-seat.st-win { border-color: #7CFC58; box-shadow: 0 0 18px rgba(124,252,88,.5); }
+.br-nm { color: #fff; font: 800 13px var(--sans); }
+.br-cards { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.pcard { background: #fdfcf7; color: #1b1b1b; border-radius: 5px; padding: 4px 6px; font: 800 14px var(--sans); box-shadow: 0 2px 4px rgba(0,0,0,.4); min-width: 26px; text-align: center; }
+.pcard.red { color: #d11e3a; }
+.br-total { color: #cbb6e0; font: 700 12px var(--sans); }
+.br-wait { color: #9a86b8; font: 600 12px var(--sans); font-style: italic; }

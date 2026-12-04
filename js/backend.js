@@ -337,6 +337,95 @@ async function bjRpc(fn, args) {
 export const bjDeal = (bet) => bjRpc('hub_bj_deal', { p_bet: Math.round(bet) });
 export const bjHit = () => bjRpc('hub_bj_hit');
 export const bjStand = () => bjRpc('hub_bj_stand');
+
+/* ===================== multiplayer: chess & blackjack BR ===================== */
+// Re-read the signed-in profile's XP (match RPCs move XP but don't return it).
+export async function refreshXp() {
+  if (!db || !me) return;
+  const { data } = await db.from('profiles').select('xp').eq('id', me.id).maybeSingle();
+  if (data && data.xp != null) { me.xp = Number(data.xp) || 0; announce(); }
+}
+
+// Open + active matches for a game, newest first.
+export async function listMatches(game) {
+  if (!db) return [];
+  const { data, error } = await db.from('matches').select('*')
+    .eq('game', game).in('status', ['open', 'active']).order('created_at', { ascending: false }).limit(60);
+  if (error) return [];
+  return data || [];
+}
+
+// The matches the signed-in player is currently part of (to resume).
+export async function myMatches() {
+  if (!db || !me) return [];
+  const { data: rows } = await db.from('match_players').select('match_id').eq('user_id', me.id);
+  const ids = (rows || []).map((r) => r.match_id);
+  if (!ids.length) return [];
+  const { data } = await db.from('matches').select('*').in('id', ids).in('status', ['open', 'active']).order('updated_at', { ascending: false });
+  return data || [];
+}
+
+// A single match with its players (sorted by seat).
+export async function getMatch(id) {
+  if (!db || !id) return null;
+  const [mr, pr] = await Promise.all([
+    db.from('matches').select('*').eq('id', id).maybeSingle(),
+    db.from('match_players').select('*').eq('match_id', id).order('seat'),
+  ]);
+  if (!mr.data) return null;
+  return { ...mr.data, players: pr.data || [] };
+}
+
+// Realtime. onChange fires on any insert/update/delete to the watched rows.
+export function subscribeLobby(game, onChange) {
+  if (!db) return null;
+  return db.channel('lobby:' + game + ':' + Math.random().toString(36).slice(2))
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'matches', filter: 'game=eq.' + game }, onChange)
+    .subscribe();
+}
+export function subscribeMatch(id, onChange) {
+  if (!db) return null;
+  return db.channel('match:' + id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'matches', filter: 'id=eq.' + id }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'match_players', filter: 'match_id=eq.' + id }, onChange)
+    .subscribe();
+}
+export function unsubscribe(ch) { if (ch && db) { try { db.removeChannel(ch); } catch (e) { /* already gone */ } } }
+
+// Lobby actions (each moves XP, so refresh after).
+export async function createMatch(game, bet, max) {
+  need();
+  const { data, error } = await db.rpc('hub_match_create', { p_game: game, p_bet: Math.round(bet), p_max: max == null ? null : Math.round(max) });
+  if (error) throw fail(error);
+  await refreshXp();
+  return data;   // match id
+}
+async function matchRpc(fn, id, extra) {
+  need();
+  const { error } = await db.rpc(fn, Object.assign({ p_match: id }, extra || {}));
+  if (error) throw fail(error);
+  await refreshXp();
+}
+export const joinMatch = (id) => matchRpc('hub_match_join', id);
+export const cancelMatch = (id) => matchRpc('hub_match_cancel', id);
+export const leaveMatch = (id) => matchRpc('hub_match_leave', id);
+
+// Chess: report a move (and, if the game ended, the result + winner).
+export async function chessMove(id, { fen, san, from, to, result, winner }) {
+  need();
+  const { error } = await db.rpc('hub_chess_move', {
+    p_match: id, p_fen: fen, p_san: san, p_from: from, p_to: to,
+    p_result: result || null, p_winner: winner || null,
+  });
+  if (error) throw fail(error);
+  await refreshXp();
+}
+export const chessResign = (id) => matchRpc('hub_chess_resign', id);
+
+// Blackjack battle royale.
+export const brStart = (id) => matchRpc('hub_br_start', id);
+export const brHit = (id) => matchRpc('hub_br_hit', id);
+export const brStand = (id) => matchRpc('hub_br_stand', id);
 export const bjCurrent = () => bjRpc('hub_bj_current');
 
 /* ---- crates (CS:GO-style cases) ---- */

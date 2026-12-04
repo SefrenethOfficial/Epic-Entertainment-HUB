@@ -9,6 +9,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { GAMES } from './games.js';
 import * as backend from './backend.js';
 import * as dialogs from './dialogs.js';
+import * as versus from './versus.js';
 
 const C = {
   bg: '#000008',
@@ -1050,6 +1051,7 @@ async function openCasino() {
 }
 function closeCasino() {
   casinoOpen = false;
+  versus.teardownVersus();   // drop any realtime subscriptions
   if ($('casino')) $('casino').hidden = true;
   document.body.classList.remove('casino-open');
 }
@@ -1069,6 +1071,7 @@ async function renderCasino() {
       mk('button', { class: 'cas-btn', type: 'button', onclick: () => openAccountOrAuth() }, 'Join')));
     return;
   }
+  if (casGame === 'versus') { versus.renderVersus(stage, { toast, onXp: updateCasXp, needAccount: openAccountOrAuth }); return; }
   if (casGame === 'slots') renderSlots(stage); else await renderBlackjack(stage);
 }
 
@@ -1439,7 +1442,10 @@ async function marketChanged() {
 // Wire the casino's static controls once.
 (() => {
   const close = $('cas-close'); if (close) close.addEventListener('click', closeCasino);
-  document.querySelectorAll('.cas-tab').forEach((t) => t.addEventListener('click', () => { casGame = t.dataset.game; renderCasino(); }));
+  document.querySelectorAll('.cas-tab').forEach((t) => t.addEventListener('click', () => {
+    if (casGame === 'versus' && t.dataset.game !== 'versus') versus.teardownVersus();
+    casGame = t.dataset.game; renderCasino();
+  }));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && casinoOpen) closeCasino(); });
 })();
 
@@ -2967,7 +2973,7 @@ async function boot() {
       shopItems: () => shopCatalog,
       shopAudio: () => ({ shopActive, shopPlaying: !shopSong.paused, musicPaused: music.paused }),
       openCasino, closeCasino,
-      setGame: (g) => { casGame = g; renderCasino(); },
+      setGame: (g) => { if (casGame === 'versus' && g !== 'versus') versus.teardownVersus(); casGame = g; renderCasino(); },
       setBet: (v) => { bet = v; clampBet(); if (casinoOpen) renderCasino(); },
       bjView: () => bjView,
       crates: () => crateData,

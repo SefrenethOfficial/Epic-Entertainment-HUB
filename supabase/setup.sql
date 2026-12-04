@@ -991,3 +991,45 @@ begin
   update public.profiles set xp = xp - p_bet + p_bet*mult where id = auth.uid() returning xp into v_xp;
   return query select a, b, c, p_bet*mult, v_xp;
 end $$;
+
+-- =====================================================================
+-- Multiplayer: matches lobby, players, Realtime, chess + blackjack battle
+-- royale. Server holds the XP pot (escrow); blackjack deck is server-only.
+-- Clients subscribe to matches + match_players via Supabase Realtime.
+-- (Applied as migration multiplayer_matches_chess_blackjack_br.)
+-- =====================================================================
+create table if not exists public.matches (
+  id uuid primary key default gen_random_uuid(),
+  game text not null check (game in ('chess','blackjack')),
+  status text not null default 'open' check (status in ('open','active','done','cancelled')),
+  bet int not null check (bet >= 10), pot int not null default 0,
+  host_id uuid not null references auth.users(id) on delete cascade, host_name text not null,
+  max_players int not null default 2, turn_id uuid, turn_seat int,
+  state jsonb not null default '{}'::jsonb, winner_id uuid, winner_name text,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+alter table public.matches enable row level security;
+drop policy if exists matches_read on public.matches;
+create policy matches_read on public.matches for select to anon, authenticated using (true);
+alter table public.matches replica identity full;
+create table if not exists public.match_players (
+  match_id uuid not null references public.matches(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  name text not null, seat int not null, hand int[] not null default '{}', total int not null default 0,
+  pstatus text not null default 'playing', joined_at timestamptz not null default now(),
+  primary key (match_id, user_id));
+alter table public.match_players enable row level security;
+drop policy if exists mp_read on public.match_players;
+create policy mp_read on public.match_players for select to anon, authenticated using (true);
+alter table public.match_players replica identity full;
+create table if not exists public.bj_games (
+  match_id uuid primary key references public.matches(id) on delete cascade, deck int[] not null);
+alter table public.bj_games enable row level security;   -- RPC-only, no policies
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='matches')
+    then alter publication supabase_realtime add table public.matches; end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='match_players')
+    then alter publication supabase_realtime add table public.match_players; end if;
+end $$;
+-- Full function bodies (hub_match_create/join/cancel/leave, hub_chess_move/resign,
+-- hub_bj_start/hit/stand/advance/settle) are in migration
+-- multiplayer_matches_chess_blackjack_br; see Supabase migration history.
