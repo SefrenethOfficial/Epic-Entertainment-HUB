@@ -1,5 +1,12 @@
 /* Epic Entertainment HUB: 1990s homepage, Windows 95 chrome. */
 
+/* Self-hosted so it never depends on Google Fonts loading at runtime. */
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("../assets/fonts/PressStart2P-Regular.ttf") format("truetype");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+
 :root {
   --bg: #000008;
   --silver: #C0C0C0;
@@ -745,13 +752,12 @@ body.game-open #casino, body.loading #casino { display: none !important; }
   filter: drop-shadow(0 14px 34px rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(192,38,211,.6)); will-change: transform; }
 .smash-ring { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px;
   border-radius: 50%; border: 4px solid rgba(255,255,255,.9); opacity: 0; z-index: -1; }
-/* Ready Player One-style title: Orbitron, chrome-white with a dark outline + neon glow */
-.splash-title { margin: 0; font-family: "Orbitron", var(--ui); font-weight: 900; font-size: clamp(24px, 5.6vw, 50px);
-  line-height: 1.04; letter-spacing: 2px; text-transform: uppercase; color: #ffffff;
-  -webkit-text-stroke: 1.5px #38094f;
-  text-shadow: 0 0 20px rgba(192,38,211,.85), 0 3px 0 #5b1286, 0 7px 24px rgba(0,0,0,.55); }
-.splash-title span { color: #ffd76a; -webkit-text-stroke: 1.5px #5a3200;
-  text-shadow: 0 0 20px rgba(255,138,0,.75), 0 3px 0 #7a4a00, 0 7px 24px rgba(0,0,0,.55); }
+/* title in Press Start 2P (8-bit arcade pixel face) with a hard retro drop-shadow + neon glow */
+.splash-title { margin: 0; font-family: "Press Start 2P", var(--ui); font-weight: 400;
+  font-size: clamp(14px, 3.3vw, 32px); line-height: 1.5; letter-spacing: 0; text-transform: uppercase; color: #ffffff;
+  text-shadow: 3px 3px 0 #5b1286, 6px 6px 0 rgba(0,0,0,.35), 0 0 18px rgba(192,38,211,.75); }
+.splash-title span { color: #ffd76a;
+  text-shadow: 3px 3px 0 #7a4a00, 6px 6px 0 rgba(0,0,0,.35), 0 0 18px rgba(255,138,0,.7); }
 .splash-subline { display: flex; align-items: center; gap: 8px; justify-content: center; margin-bottom: 6px; }
 .splash-sub { margin: 0; color: #c9b8ec; font: 500 clamp(13px,2.4vw,17px) var(--ui); }
 .splash-edit { width: 26px; height: 26px; border-radius: 8px; cursor: pointer; color: #e7deff;
