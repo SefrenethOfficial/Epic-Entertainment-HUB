@@ -1020,8 +1020,12 @@ let bjView = null;            // current blackjack round, or null
 // Slot symbols are mini game cards pulled from Sefreneth's own games.
 // Order is the payout order (index 5 = jackpot). Index 0 is the "common"
 // symbol that also pays on two/one matches.
-const SLOT_NAMES = ['Alchemo', 'Tacocraft', 'God of Tree', 'Physick', 'Chips', 'Awesome Face'];
-const SLOT_SYM = ['alchemo', 'tacocraft', 'godtree', 'physick', 'chips', 'face'].map((n) => 'assets/slots/' + n + '.png');
+// Five Awesome-Face symbols, worst→best. idx 0 (classic) is the "cherry":
+// partial matches pay. idx 4 (fire) is the jackpot. Must match hub_slots order.
+const SLOT_NAMES = ['Classic', 'Deal With It', 'Red', 'Devil', 'Fire'];
+const SLOT_MULT = [4, 6, 10, 20, 40];
+const SLOT_SYM = ['classic', 'dealwithit', 'red', 'devil', 'fire'].map((n) => 'assets/slots/' + n + '.png');
+const SLOT_COUNT = SLOT_SYM.length;
 const slotImg = (i) => mk('img', { class: 'sym', src: SLOT_SYM[i], alt: SLOT_NAMES[i], draggable: false });
 
 const casXp = () => (backend.me ? (backend.me.xp || 0) : 0);
@@ -1086,43 +1090,60 @@ function renderSlots(stage) {
   const reels = [0, 1, 2].map(() => mk('div', { class: 'reel' }, slotImg(0)));
   const setReel = (el, i) => el.replaceChildren(slotImg(i));
   const result = mk('div', { class: 'slot-result' }, 'Spin to play!');
-  const spinBtn = mk('button', { class: 'cas-btn big', type: 'button' }, 'SPIN');
-  spinBtn.addEventListener('click', () => spin(reels, setReel, result, spinBtn));
+  const spinBtn = mk('button', { class: 'cas-btn big', type: 'button' }, '🎰 SPIN');
+  spinBtn.addEventListener('click', () => spin(reels, setReel, result, spinBtn, machine));
+
+  const marquee = mk('div', { class: 'slot-marquee' },
+    mk('span', { class: 'slot-bulbs' }), mk('span', { class: 'slot-name' }, 'EPIC SLOTS'), mk('span', { class: 'slot-bulbs' }));
+  const window = mk('div', { class: 'slot-window' },
+    mk('div', { class: 'reels' }, ...reels), mk('div', { class: 'payline' }));
+  const machine = mk('div', { class: 'slot-machine' }, marquee, window, result);
+
+  // visual paytable: each face with its 3-of-a-kind multiplier, best first
+  const payRow = (i) => mk('div', { class: 'pay-row' },
+    mk('img', { class: 'pay-ico', src: SLOT_SYM[i], alt: SLOT_NAMES[i], draggable: false }),
+    mk('span', { class: 'pay-x3' }, '×3'),
+    mk('span', { class: 'pay-mult' }, '×' + SLOT_MULT[i]));
   stage.replaceChildren(
-    mk('div', { class: 'slot-machine' }, mk('div', { class: 'reels' }, ...reels), result),
+    machine,
     betControls(),
     spinBtn,
     mk('div', { class: 'paytable' },
-      'Match 3 of your games! ', mk('br', {}),
-      mk('b', {}, 'Awesome Face'), ' ×40 · ', mk('b', {}, 'Chips'), ' ×20 · ', mk('b', {}, 'God of Tree'), ' ×10 · ',
-      mk('b', {}, 'Physick'), ' ×6 · ', mk('b', {}, 'Tacocraft / Alchemo'), ' ×4', mk('br', {}),
-      'two Alchemo ×2 · one Alchemo returns your bet'));
+      mk('div', { class: 'pay-grid' }, ...[4, 3, 2, 1, 0].map(payRow)),
+      mk('div', { class: 'pay-note' }, 'Match 3 to win. Two ', mk('img', { class: 'pay-inline', src: SLOT_SYM[0], alt: 'Classic' }),
+        ' pay ×2 · one returns your bet.')));
 }
 
-async function spin(reels, setReel, result, btn) {
+async function spin(reels, setReel, result, btn, machine) {
   if (slotBusy) return;
   if (casXp() < bet) { toast('Not enough XP for that bet.'); return; }
   slotBusy = true; btn.disabled = true;
-  result.textContent = '…'; result.className = 'slot-result';
-  const spinners = reels.map((r) => setInterval(() => setReel(r, Math.floor(Math.random() * 6)), 80));
+  if (machine) machine.classList.remove('win');
+  result.textContent = 'Spinning…'; result.className = 'slot-result';
+  const spinners = reels.map((r) => { r.classList.add('spinning'); return setInterval(() => setReel(r, Math.floor(Math.random() * SLOT_COUNT)), 70); });
   let res;
   try { res = await backend.slotsSpin(bet); }
-  catch (e) { spinners.forEach(clearInterval); result.textContent = e.message || 'Error'; result.className = 'slot-result lose'; slotBusy = false; btn.disabled = false; return; }
+  catch (e) {
+    spinners.forEach(clearInterval); reels.forEach((r) => r.classList.remove('spinning'));
+    result.textContent = e.message || 'Error'; result.className = 'slot-result lose'; slotBusy = false; btn.disabled = false; return;
+  }
   const finals = [res.r1, res.r2, res.r3];
   await new Promise((done) => {
     let i = 0;
     const land = () => {
       clearInterval(spinners[i]);
-      const el = reels[i]; setReel(el, finals[i]);
+      const el = reels[i]; el.classList.remove('spinning'); setReel(el, finals[i]);
       el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
       i += 1;
-      if (i < 3) setTimeout(land, 420); else setTimeout(done, 300);
+      if (i < 3) setTimeout(land, 460); else setTimeout(done, 320);
     };
-    setTimeout(land, 500);
+    setTimeout(land, 520);
   });
   const payout = Number(res.payout) || 0;
-  if (payout > 0) { result.textContent = '🎉 WON ' + payout.toLocaleString() + ' XP!'; result.className = 'slot-result win'; }
-  else { result.textContent = '− ' + bet.toLocaleString() + ' XP'; result.className = 'slot-result lose'; }
+  if (payout > 0) {
+    result.textContent = '🎉 WON ' + payout.toLocaleString() + ' XP!'; result.className = 'slot-result win';
+    if (machine) machine.classList.add('win');
+  } else { result.textContent = '− ' + bet.toLocaleString() + ' XP'; result.className = 'slot-result lose'; }
   afterCasXp();
   slotBusy = false; btn.disabled = false;
 }

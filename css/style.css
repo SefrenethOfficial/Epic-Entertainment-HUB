@@ -519,19 +519,47 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .chip:hover { background: #4d2770; }
 .chip.max { width: auto; padding: 0 12px; background: #7CFC58; color: #10350a; }
 
-/* slots */
-.slot-machine { background: linear-gradient(#3a1d55, #22103a); border: 3px solid #e0bb3a; border-radius: 16px; padding: 20px; box-shadow: 0 0 30px rgba(224,187,58,0.3); }
-.reels { display: flex; gap: 10px; }
-.reel { width: 92px; height: 100px; background: #faf7ef; border-radius: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: inset 0 4px 10px rgba(0,0,0,0.3); }
+/* slots — arcade cabinet */
+.slot-machine { position: relative; background: linear-gradient(#4a2770, #2a1442); border: 3px solid #e0bb3a; border-radius: 20px;
+  padding: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 34px rgba(224,187,58,.25), inset 0 0 0 2px rgba(255,255,255,.06); transition: box-shadow .3s; }
+.slot-machine.win { box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 46px rgba(124,252,88,.65), inset 0 0 0 2px rgba(124,252,88,.4); }
+/* marquee header with blinking bulbs */
+.slot-marquee { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 12px; }
+.slot-name { font: 900 20px var(--sans); letter-spacing: 3px; color: #ffe580;
+  text-shadow: 0 0 10px rgba(255,200,60,.8), 0 2px 0 #7a4a00; }
+.slot-bulbs { flex: 1; height: 10px; border-radius: 5px; max-width: 90px;
+  background-image: radial-gradient(circle, #ffe27a 42%, transparent 46%); background-size: 18px 10px; background-repeat: repeat-x;
+  animation: bulbs 1s steps(1) infinite; }
+@keyframes bulbs { 0%,100% { filter: drop-shadow(0 0 4px #ffcf4a) brightness(1.2); } 50% { filter: brightness(.5); } }
+/* recessed reel window with a centre payline */
+.slot-window { position: relative; display: flex; gap: 10px; justify-content: center; padding: 12px;
+  background: linear-gradient(#140a24, #1f1038); border-radius: 12px; box-shadow: inset 0 0 18px rgba(0,0,0,.65); }
+.payline { position: absolute; left: 10px; right: 10px; top: 50%; height: 3px; transform: translateY(-50%);
+  background: linear-gradient(90deg, transparent, rgba(255,90,140,.85), transparent); pointer-events: none; }
+.reel { position: relative; width: 94px; height: 104px; border-radius: 10px; overflow: hidden;
+  background: linear-gradient(#fdfcf7, #e9e3f2); box-shadow: inset 0 6px 10px rgba(0,0,0,.28), inset 0 -6px 10px rgba(0,0,0,.18); display: flex; align-items: center; justify-content: center; }
+.reel::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(rgba(0,0,0,.22), transparent 28%, transparent 72%, rgba(0,0,0,.22)); }
 .reel .sym { font-size: 54px; line-height: 1; }
-.reel img.sym { width: 84px; height: 84px; object-fit: contain; }
-.reel.pop .sym { animation: reel-pop .3s; }
-@keyframes reel-pop { 0%{transform:scale(1.4)} 100%{transform:scale(1)} }
-.slot-result { text-align: center; margin-top: 14px; min-height: 24px; font: 900 18px var(--sans); color: #e8d9ff; }
-.slot-result.win { color: #7CFC58; text-shadow: 0 0 12px rgba(124,252,88,0.5); }
+.reel img.sym { width: 80px; height: 80px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+.reel.spinning img.sym { animation: reel-blur .09s linear infinite; }
+@keyframes reel-blur { 0%{transform:translateY(-16px);filter:blur(2px)} 100%{transform:translateY(16px);filter:blur(2px)} }
+.reel.pop img.sym { animation: reel-pop .34s cubic-bezier(.2,1.6,.4,1); }
+@keyframes reel-pop { 0%{transform:scale(1.5)} 60%{transform:scale(.9)} 100%{transform:scale(1)} }
+.slot-result { text-align: center; margin-top: 14px; min-height: 24px; font: 900 18px var(--sans); color: #e8d9ff; letter-spacing: .5px; }
+.slot-result.win { color: #7CFC58; text-shadow: 0 0 14px rgba(124,252,88,0.6); animation: win-pulse .5s ease 3; }
 .slot-result.lose { color: #ff7a9c; }
-.paytable { margin-top: 18px; color: #b79fd0; font: 12px/1.7 var(--sans); text-align: center; max-width: 360px; }
-.paytable b { color: #ffd84d; }
+@keyframes win-pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.14)} }
+/* visual paytable */
+.paytable { margin-top: 18px; width: min(320px, 90vw); }
+.pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; padding: 12px 16px;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; }
+.pay-row { display: flex; align-items: center; gap: 8px; }
+.pay-ico { width: 30px; height: 30px; object-fit: contain; }
+.pay-x3 { color: #9a86b8; font: 700 12px var(--sans); }
+.pay-mult { margin-left: auto; color: #ffd84d; font: 900 15px var(--sans); }
+.pay-note { margin-top: 10px; color: #b79fd0; font: 12px/1.6 var(--sans); text-align: center; }
+.pay-inline { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; }
 
 /* blackjack */
 .bj-table { width: min(620px, 100%); background: radial-gradient(ellipse at 50% 40%, #1a6b3f, #0c3d22); border: 3px solid #e0bb3a; border-radius: 120px/60px; padding: 24px 18px; box-shadow: 0 0 30px rgba(0,0,0,0.4); }

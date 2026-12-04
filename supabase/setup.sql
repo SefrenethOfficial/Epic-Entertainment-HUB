@@ -967,3 +967,27 @@ begin
 end; $$;
 revoke execute on function public.hub_set_points(text, int, int, bigint) from public, anon;
 grant  execute on function public.hub_set_points(text, int, int, bigint) to authenticated;
+
+-- =====================================================================
+-- Slots reworked to 5 Awesome-Face symbols (classic is the "cherry" @ idx 0;
+-- fire is the jackpot @ idx 4). Weighted strip, same payout shape as before.
+-- =====================================================================
+create or replace function public.hub_slots(p_bet int)
+returns table(r1 int, r2 int, r3 int, payout int, xp int)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare strip int[] := array[0,0,0,0,0,0, 1,1,1,1,1, 2,2,2,2, 3,3,3, 4,4];
+  n int := 20; v_xp int; a int; b int; c int; mult int := 0; cher int;
+begin
+  if p_bet is null or p_bet < 10 then raise exception 'Minimum bet is 10 XP'; end if;
+  if p_bet > 1000000 then raise exception 'Max bet is 1,000,000 XP'; end if;
+  select profiles.xp into v_xp from public.profiles where id = auth.uid();
+  if v_xp is null then raise exception 'Not signed in'; end if;
+  if p_bet > v_xp then raise exception 'Not enough XP'; end if;
+  a := strip[1 + floor(random()*n)::int]; b := strip[1 + floor(random()*n)::int]; c := strip[1 + floor(random()*n)::int];
+  if a = b and b = c then mult := case a when 4 then 40 when 3 then 20 when 2 then 10 when 1 then 6 else 4 end;
+  else cher := (case when a=0 then 1 else 0 end)+(case when b=0 then 1 else 0 end)+(case when c=0 then 1 else 0 end);
+       mult := case cher when 2 then 2 when 1 then 1 else 0 end; end if;
+  update public.profiles set xp = xp - p_bet + p_bet*mult where id = auth.uid() returning xp into v_xp;
+  return query select a, b, c, p_bet*mult, v_xp;
+end $$;
