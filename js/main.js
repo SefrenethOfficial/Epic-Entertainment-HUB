@@ -1343,11 +1343,15 @@ function playCrateOpen(poolItems, won) {
       caption.appendChild(mk('div', { class: 'co-tap' }, 'tap to continue'));
       caption.classList.add('show');
     };
-    const close = () => { stage.hidden = true; stage.replaceChildren(); stage.removeEventListener('click', onTap); resolve(); };
+    let t1 = 0, t2 = 0;
+    const close = () => {
+      clearTimeout(t1); clearTimeout(t2);   // cancel pending timers so a closed reel can't reopen/wipe a later one
+      stage.hidden = true; stage.replaceChildren(); stage.removeEventListener('click', onTap); resolve();
+    };
     const onTap = () => { if (done) close(); };
     stage.addEventListener('click', onTap);
-    setTimeout(finish, 5200);
-    setTimeout(() => { if (done) close(); }, 8000);   // auto-dismiss after the reveal
+    t1 = setTimeout(finish, 5200);
+    t2 = setTimeout(() => { if (done) close(); }, 8000);   // auto-dismiss after the reveal
   });
 }
 
