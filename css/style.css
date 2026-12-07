@@ -757,90 +757,101 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .comment-body { font: 14px var(--sans); color: #000; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; }
 .comment-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 
-/* ===================== splash / landing page (modern) ===================== */
-/* white + purple checkerboard, drifting diagonally up */
-#splash { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
-  overflow: hidden; font-family: var(--ui); text-align: center;
-  background-color: #ffffff;
-  background-image: conic-gradient(#8b2fc9 90deg, #ffffff 90deg 180deg, #8b2fc9 180deg 270deg, #ffffff 270deg);
-  background-size: 92px 92px; animation: checkerDrift 7s linear infinite;
-  opacity: 1; transition: opacity .6s ease; }
+/* ===================== title screen: fake Windows desktop ===================== */
+#splash { position: fixed; inset: 0; z-index: 2000; overflow: hidden;
+  font-family: Tahoma, "Segoe UI", system-ui, sans-serif; color: #fff;
+  background: #3a6ea5 url("../assets/bliss.jpg") center/cover no-repeat;
+  opacity: 1; transition: opacity .5s ease; user-select: none; }
 #splash.gone { opacity: 0; pointer-events: none; }
 #splash[hidden] { display: none; }
-@keyframes checkerDrift { to { background-position: 92px -92px; } }   /* slide one tile = seamless loop, diagonally up */
-/* dim the centre so the logo and menu stay readable over the bright checker */
-#splash::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: radial-gradient(62% 58% at 50% 46%, rgba(24,7,46,.82) 0%, rgba(24,7,46,.5) 42%, rgba(24,7,46,.08) 72%, transparent 88%); }
-#splash-stars, .splash-glow { display: none; }   /* constellations replaced by the checker on the splash */
-.splash-inner { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;
-  gap: 14px; padding: 24px; width: min(760px, 92vw); }
-.splash-hero { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.splash-stage { position: relative; display: flex; align-items: center; justify-content: center; height: 170px; }
-#splash-face { width: 150px; height: 150px; object-fit: contain; display: block;
-  filter: drop-shadow(0 14px 34px rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(192,38,211,.6)); will-change: transform; }
-.smash-ring { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px;
-  border-radius: 50%; border: 4px solid rgba(255,255,255,.9); opacity: 0; z-index: -1; }
-/* title in Press Start 2P (8-bit arcade pixel face): white with a crisp black outline */
-.splash-title { margin: 0; font-family: "Press Start 2P", var(--ui); font-weight: 400;
-  font-size: clamp(14px, 3.3vw, 32px); line-height: 1.5; letter-spacing: 0; text-transform: uppercase; color: #ffffff;
-  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000,
-               0 -2px 0 #000, 0 2px 0 #000, -2px 0 0 #000, 2px 0 0 #000; }
-.splash-title span { color: #ffffff; }
-.splash-subline { display: flex; align-items: center; gap: 8px; justify-content: center; margin-bottom: 6px; }
-.splash-sub { margin: 0; color: #c9b8ec; font: 500 clamp(13px,2.4vw,17px) var(--ui); }
-.splash-edit { width: 26px; height: 26px; border-radius: 8px; cursor: pointer; color: #e7deff;
-  border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); font: 12px sans-serif;
-  transition: background .15s, transform .1s; }
-.splash-edit:hover { background: rgba(139,92,246,.45); }
-.splash-edit:active { transform: scale(.9); }
-.splash-menu { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-.splash-btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: #efe8ff;
-  border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); backdrop-filter: blur(6px);
-  padding: 14px 24px; border-radius: 14px; font: 800 16px var(--ui); letter-spacing: .3px;
-  transition: transform .14s ease, background .15s, box-shadow .2s; }
-.splash-btn .sb-ico { font-size: 18px; }
-.splash-btn:hover { transform: translateY(-3px); background: rgba(255,255,255,.12); box-shadow: 0 12px 30px rgba(0,0,0,.35); }
-.splash-btn:active { transform: translateY(-1px) scale(.98); }
-.splash-btn.primary { color: #fff; border-color: transparent;
-  background: linear-gradient(90deg,var(--violet),var(--magenta)); box-shadow: 0 10px 28px rgba(139,92,246,.5); }
-.splash-btn.primary:hover { box-shadow: 0 16px 38px rgba(192,38,211,.6); }
-.splash-social { display: flex; gap: 16px; justify-content: center; margin-top: 10px; }
-.social-btn { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
-  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(6px);
-  transition: transform .15s ease, background .15s, box-shadow .2s; }
-.social-btn img { width: 32px; height: 32px; object-fit: contain; display: block; }
-.social-btn:hover { transform: translateY(-4px) scale(1.06); background: rgba(255,255,255,.14); box-shadow: 0 12px 26px rgba(0,0,0,.4); }
-.social-btn:active { transform: scale(.95); }
+#splash.booting { animation: deskBoot .9s ease; }
+@keyframes deskBoot { 0% { opacity: 0; } 55% { opacity: 0; } 100% { opacity: 1; } }
 
-/* intro: the epic face and the title fly in together, then the rest pops in */
-#splash.intro .splash-hero { opacity: 0; animation: heroIn 1.25s cubic-bezier(.2,.8,.24,1) forwards; }
-#splash.intro .smash-ring  { animation: smashRing .55s 1.05s ease-out forwards; }
-#splash.intro .splash-stage { animation: smashShake .4s 1.06s ease-out; }
-#splash.intro .splash-subline { opacity: 0; animation: popUp .5s 1.28s cubic-bezier(.2,1.4,.4,1) forwards; }
-#splash.intro .splash-menu    { opacity: 0; animation: popUp .5s 1.42s cubic-bezier(.2,1.4,.4,1) forwards; }
-#splash.intro .splash-social  { opacity: 0; animation: popUp .5s 1.56s cubic-bezier(.2,1.4,.4,1) forwards; }
+/* desktop icon grid (top-left, flows into columns) */
+.desktop-icons { position: absolute; top: 14px; left: 10px; bottom: 56px;
+  display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 2px; }
+.desk-icon { position: relative; width: 88px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 8px 4px 6px; border: 1px solid transparent; border-radius: 3px; cursor: pointer; text-align: center; }
+.desk-icon:hover { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.3); }
+.desk-icon:active { background: rgba(49,106,197,.5); }
+.desk-icon .ic { width: 46px; height: 46px; display: grid; place-items: center; font-size: 36px; line-height: 1;
+  filter: drop-shadow(1px 1px 1px rgba(0,0,0,.5)); }
+.desk-icon .ic img { width: 44px; height: 44px; object-fit: contain; }
+.desk-icon .ic.game { background-size: cover; background-position: center; border-radius: 7px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.desk-icon .lbl { font: 12px/1.2 Tahoma, sans-serif; color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,.95); max-width: 84px; overflow-wrap: break-word; }
 
-@keyframes heroIn {
-  0%   { opacity: 0; transform: translateY(78vh) scale(.68); }
-  16%  { opacity: 1; }
-  74%  { transform: translateY(-14px) scale(1.04); }
-  88%  { transform: translateY(4px) scale(.99); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes smashRing { 0% { opacity: .85; transform: scale(.35); } 100% { opacity: 0; transform: scale(4.4); } }
-@keyframes smashShake {
-  0%,100% { transform: translate(0,0); }
-  25% { transform: translate(-5px, 3px); } 50% { transform: translate(5px, -3px); }
-  75% { transform: translate(-3px, 2px); }
-}
-@keyframes popUp { 0% { opacity: 0; transform: translateY(22px) scale(.94); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+/* sticky-note tagline */
+.desk-note { position: absolute; top: 22px; right: 22px; width: 188px; background: #fdf3a6; color: #333;
+  padding: 26px 14px 16px; box-shadow: 2px 5px 12px rgba(0,0,0,.35); transform: rotate(2.5deg); border: 1px solid #e3d98a; }
+.desk-note .note-pin { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font-size: 22px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+.desk-note .splash-sub { margin: 0; font: italic 16px "Comic Sans MS", Tahoma, cursive; text-align: center; color: #4a4a4a; }
+.desk-note .splash-edit { position: absolute; bottom: 4px; right: 6px; width: 22px; height: 20px; border: 1px solid #cbbf6a;
+  background: #fffbdc; border-radius: 4px; cursor: pointer; font: 11px sans-serif; }
 
-@media (prefers-reduced-motion: reduce) {
-  #splash.intro .splash-hero, #splash.intro .splash-subline,
-  #splash.intro .splash-menu, #splash.intro .splash-social { animation: none; opacity: 1; }
-  #splash.intro .smash-ring, #splash.intro .splash-stage { animation: none; }
-  #splash { animation: none; }
-}
+/* most-played corner widget */
+.most-played { position: absolute; right: 20px; bottom: 70px; width: 184px; display: flex; align-items: center; gap: 10px;
+  background: rgba(10,30,60,.72); border: 1px solid rgba(255,255,255,.3); border-radius: 10px; padding: 10px 12px;
+  color: #fff; cursor: pointer; text-align: left; box-shadow: 0 5px 16px rgba(0,0,0,.45); }
+.most-played[hidden] { display: none; }
+.most-played:hover { background: rgba(22,54,108,.88); }
+.most-played .mp-ic { width: 44px; height: 44px; border-radius: 7px; background-size: cover; background-position: center;
+  display: grid; place-items: center; font-size: 28px; flex: none; box-shadow: 0 1px 4px rgba(0,0,0,.5); background-color: #2a4e86; }
+.most-played .mp-txt { display: flex; flex-direction: column; min-width: 0; }
+.most-played .mp-k { font: 700 10px Tahoma; letter-spacing: 1px; color: #ffd84d; text-transform: uppercase; }
+.most-played .mp-t { font: 700 13px Tahoma; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* taskbar */
+.taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 44px; display: flex; align-items: center;
+  background: linear-gradient(#245edb, #1941a5 8%, #2355c6 52%, #1941a5 92%, #16398f);
+  box-shadow: inset 0 1px 0 #58b0ff, 0 -2px 6px rgba(0,0,0,.4); z-index: 5; }
+.start-btn { display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 24px 3px 12px; border: 0; cursor: pointer;
+  background: linear-gradient(#63c163, #3c9a3c 48%, #2f8c2f); color: #fff; font: italic 900 20px Tahoma, sans-serif;
+  text-shadow: 1px 1px 2px rgba(0,0,0,.5); border-radius: 0 14px 14px 0; }
+.start-btn img { width: 26px; height: 26px; }
+.start-btn:hover { filter: brightness(1.08); }
+.start-btn.on { background: linear-gradient(#2f8c2f, #3c9a3c 52%, #63c163); box-shadow: inset 0 0 10px rgba(0,0,0,.45); }
+.task-caption { flex: 1; padding-left: 14px; color: #dfe9ff; font: 600 13px Tahoma; text-shadow: 1px 1px 1px rgba(0,0,0,.4); }
+.sys-tray { height: 32px; margin-right: 5px; display: flex; align-items: center; padding: 0 14px;
+  background: linear-gradient(#128be0, #0f6fc0); box-shadow: inset 1px 1px 3px rgba(0,0,0,.35); border-radius: 3px; color: #fff; font: 600 13px Tahoma; }
+
+/* start menu */
+.start-menu { position: absolute; left: 6px; bottom: 46px; width: 248px; z-index: 6;
+  border: 1px solid #0a246a; border-radius: 8px 8px 0 0; overflow: hidden; box-shadow: 3px 3px 16px rgba(0,0,0,.55); }
+.start-menu[hidden] { display: none; }
+.sm-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: #fff;
+  background: linear-gradient(#2860de, #1941a5); font: 700 16px Tahoma; }
+.sm-head img { width: 34px; height: 34px; }
+.sm-body { padding: 6px 0; background: #fff; }
+.sm-item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; cursor: pointer;
+  padding: 9px 14px; font: 13px Tahoma; color: #111; text-align: left; }
+.sm-item .sm-ic { width: 22px; text-align: center; font-size: 18px; flex: none; }
+.sm-item img.sm-ic { width: 20px; height: 20px; object-fit: contain; }
+.sm-item:hover { background: #2f71e8; color: #fff; }
+.sm-sep { height: 1px; background: #d7d7d7; margin: 4px 10px; }
+
+/* desktop window (All Games pin picker) */
+.desk-window { position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%); width: min(460px, 92vw);
+  max-height: 72vh; display: flex; flex-direction: column; z-index: 7;
+  border: 1px solid #0a246a; border-radius: 8px 8px 0 0; box-shadow: 4px 4px 22px rgba(0,0,0,.55); }
+.desk-window[hidden] { display: none; }
+.dw-bar { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; color: #fff;
+  background: linear-gradient(#2860de, #1b48b0); border-radius: 7px 7px 0 0; font: 700 13px Tahoma; }
+.dw-bar .dw-title { flex: 1; }
+.dw-x { width: 24px; height: 20px; border: 1px solid #fff; border-radius: 3px; background: #d44; color: #fff; cursor: pointer; font: 700 12px sans-serif; }
+.dw-body { padding: 6px; overflow-y: auto; background: #fff; }
+.dw-game { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-bottom: 1px solid #eee; }
+.dw-game .dg-ic { width: 34px; height: 34px; border-radius: 6px; background-size: cover; background-position: center; display: grid; place-items: center; font-size: 20px; background-color: #d7e3f5; flex: none; }
+.dw-game .dg-nm { flex: 1; font: 13px Tahoma; color: #111; }
+.dw-game .dg-plays { font: 11px Tahoma; color: #999; }
+.pin-btn { border: 1px solid #b7c6e0; background: #eef3fb; border-radius: 5px; cursor: pointer; padding: 6px 11px; font: 700 12px Tahoma; color: #234; flex: none; }
+.pin-btn.on { background: #ffe29a; border-color: #e3bf5a; }
+.dw-open { border: 1px solid #b7c6e0; background: #eef3fb; border-radius: 5px; cursor: pointer; padding: 6px 11px; font: 700 12px Tahoma; color: #234; flex: none; }
+
+/* shutdown screen */
+.shutdown-screen { position: absolute; inset: 0; z-index: 20; background: #000; color: #e8a100; display: grid; place-items: center;
+  font: 700 22px Tahoma; text-align: center; padding: 20px; cursor: pointer; }
+.shutdown-screen[hidden] { display: none; }
+.shutdown-screen .sd-sub { display: block; margin-top: 12px; font: 400 14px Tahoma; color: #bbb; }
 
 /* ========================= versus (multiplayer) ========================= */
 .cas-btn.sm { padding: 7px 14px; font-size: 13px; box-shadow: 0 3px 0 #a9741a; }

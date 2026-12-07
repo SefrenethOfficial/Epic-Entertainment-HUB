@@ -113,10 +113,14 @@ LOADING_IMAGES.forEach((src) => { new Image().src = src; });
 /* ------------------------------------------------------------------ */
 
 let toastTimer = 0;
-function toast(message) {
+function toast(message, kind) {
   const el = $('toast');
   el.textContent = message;
   el.classList.add('show');
+  // Play the XP "critical error" sting on failure messages.
+  const isErr = kind === 'error'
+    || /not enough|could ?n.?t|\berror\b|failed|invalid|is full|not your turn|minimum|maximum|no such|not signed in|try again|too many|only (the )?owner|not found/i.test(String(message || ''));
+  if (isErr) playSfx('error');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
@@ -131,8 +135,23 @@ const music = new Audio('assets/backroom-beat.mp3');
 music.loop = true;
 music.volume = 0.5;
 music.preload = 'auto';
-let musicOn = true;
-try { musicOn = localStorage.getItem('eehub-music') !== 'off'; } catch (e) { /* default on */ }
+const musicOn = true;   // always on (the music toggle was removed)
+
+// Windows-style one-shot sound effects for the site.
+const SFX = {
+  startup: new Audio('assets/sfx/startup.mp3'),
+  shutdown: new Audio('assets/sfx/shutdown.mp3'),
+  error: new Audio('assets/sfx/error.mp3'),
+};
+for (const k in SFX) { SFX[k].preload = 'auto'; SFX[k].volume = 0.7; }
+function playSfx(name) {
+  const a = SFX[name]; if (!a) return;
+  try { a.currentTime = 0; a.play().catch(() => {}); } catch (e) { /* not ready */ }
+}
+let startupPlayed = false;
+function playStartupOnce() {   // the XP boot jingle, once per session, on first gesture
+  if (startupPlayed) return; startupPlayed = true; playSfx('startup');
+}
 
 // The shop has its own theme (Friday Theme) that takes over while it's open.
 const shopSong = new Audio('assets/shop-theme.mp3');
@@ -188,16 +207,9 @@ function playTaDum() {
   } catch (e) { /* no audio, no problem */ }
 }
 
-function toggleMusic() {
-  musicOn = !musicOn;
-  try { localStorage.setItem('eehub-music', musicOn ? 'on' : 'off'); } catch (e) { /* not saved */ }
-  syncMusic();
-  toast(musicOn ? 'Music on: Backroom Beat by Sefreneth' : 'Music off');
-  if (hub) hub.rebuild();
-}
-
 ['pointerdown', 'keydown'].forEach((type) => addEventListener(type, function unlock() {
   removeEventListener(type, unlock, true);
+  if (splashShown) playStartupOnce();   // XP boot jingle when the desktop is up
   syncMusic();
 }, true));
 document.addEventListener('visibilitychange', syncMusic);
@@ -455,6 +467,7 @@ async function openGame(game) {
   syncMusic();            // the game brings its own sound
   backend.recordPlay(game.id);        // count this play (built-in or added)
   game.plays = (game.plays || 0) + 1;
+  bumpPlayCount(game.id);             // personal count for the desktop "most played"
   if (backend.me) {
     backend.awardPlay(game.id);       // flat XP for this play — every time, replays included
     backend.reportVariety(game.id);   // first play of this game today earns an extra bonus
@@ -559,7 +572,6 @@ function renderQuickList() {
   };
   $('quick-list').replaceChildren(
     ...allGames.map((game) => add('Play ' + game.title, () => openGame(game))),
-    add('Toggle music', toggleMusic),
     add(backend.me ? 'My account' : 'Pick a username', openAccountOrAuth),
   );
 }
@@ -753,23 +765,18 @@ function startConstellation(canvas, opts = {}) {
   return { stop() { running = false; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); } };
 }
 
-/* ----------------------------- splash / landing ----------------------------- */
-// The modern purple constellation landing page: the epic face flies in, zooms,
-// then smashes up into the logo, and the menu pops in. Buttons lead into the HUB.
-let splashStars = null;
+/* --------------------------- title screen: desktop --------------------------- */
+// The landing page is a fake Windows desktop. Icons open the HUB, leaderboards,
+// casino and links; you can pin games as icons, and your most-played game shows
+// in a corner. Pins and personal play counts live in localStorage (per device).
 let splashShown = false;
 
-// The splash tagline. Staff can set one or more lines; the page alternates
-// between them each time it's shown. Default: "mmmmmmmmm pizza".
 const DEFAULT_SPLASH = 'mmmmmmmmm pizza';
 let currentSplash = '';
 let splashIdx = 0;
 try { splashIdx = parseInt(localStorage.getItem('eehub-splash-i'), 10) || 0; } catch (e) { /* storage off */ }
 let shownIdx = splashIdx;
-
-function splashLines() {
-  return (currentSplash || DEFAULT_SPLASH).split('\n').map((s) => s.trim()).filter(Boolean);
-}
+function splashLines() { return (currentSplash || DEFAULT_SPLASH).split('\n').map((s) => s.trim()).filter(Boolean); }
 function renderSplashSub() {
   const sub = $('splash-sub'); if (!sub) return;
   const lines = splashLines();
@@ -780,49 +787,175 @@ function advanceSplash() {
   try { localStorage.setItem('eehub-splash-i', String(splashIdx)); } catch (e) { /* storage off */ }
 }
 
-function startSplashStars() { if (!splashStars) splashStars = startConstellation($('splash-stars'), { hue: 276, link: 132 }); }
+// --- pins + personal play counts (localStorage, per device) ---
+function getPins() { try { return JSON.parse(localStorage.getItem('eehub-pins') || '[]'); } catch (e) { return []; } }
+function setPins(ids) { try { localStorage.setItem('eehub-pins', JSON.stringify(ids)); } catch (e) { /* storage off */ } }
+function togglePin(id) {
+  const pins = getPins(); const i = pins.indexOf(id);
+  if (i >= 0) pins.splice(i, 1); else pins.push(id);
+  setPins(pins); renderDesktop();
+}
+function getMyPlays() { try { return JSON.parse(localStorage.getItem('eehub-myplays') || '{}'); } catch (e) { return {}; } }
+function bumpPlayCount(id) {
+  const c = getMyPlays(); c[id] = (c[id] || 0) + 1;
+  try { localStorage.setItem('eehub-myplays', JSON.stringify(c)); } catch (e) { /* storage off */ }
+}
+function mostPlayedGame() {
+  const c = getMyPlays(); let best = null, n = 0;
+  for (const g of allGames) { const k = c[g.id] || 0; if (k > n) { n = k; best = g; } }
+  return best || allGames[0] || null;   // fall back to the globally most-played game
+}
+
+function openUrl(u) { window.open(u, '_blank', 'noopener'); }
+const DISCORD_URL = 'https://discord.gg/uJtrjVBge';
+const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSeQx4jy1SKRxxgdu0RqdgEF72jlH2uOkaaH_E0bTFZ-ltN2sQ/viewform';
+const YT_URL = 'https://www.youtube.com/@Sefreneth';
+
+function deskIcon({ emoji, img, gameImage, label, onOpen }) {
+  let ic;
+  if (gameImage) ic = mk('div', { class: 'ic game', style: `background-image:url("${cssUrl(gameImage)}")` });
+  else if (img) ic = mk('div', { class: 'ic' }, mk('img', { src: img, alt: '', draggable: false }));
+  else ic = mk('div', { class: 'ic' }, emoji || '🎮');
+  const el = mk('div', { class: 'desk-icon', tabindex: '0', role: 'button', title: label },
+    ic, mk('div', { class: 'lbl' }, label));
+  el.addEventListener('click', onOpen);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } });
+  return el;
+}
+
+function renderDesktop() {
+  const grid = $('desk-icons'); if (!grid) return;
+  const icons = [
+    deskIcon({ emoji: '🖥️', label: 'Enter the HUB', onOpen: () => dismissSplash() }),
+    deskIcon({ emoji: '🏆', label: 'Leaderboards', onOpen: () => { dismissSplash(); openLeaderboard(); } }),
+    deskIcon({ emoji: '🎰', label: 'Casino', onOpen: () => { dismissSplash(); openCasino(); } }),
+    deskIcon({ emoji: '📁', label: 'All Games', onOpen: () => openGamesWindow() }),
+    deskIcon({ img: 'assets/social/discord.png', label: 'Discord', onOpen: () => openUrl(DISCORD_URL) }),
+    deskIcon({ img: 'assets/social/forms.png', label: 'Requests', onOpen: () => openUrl(FORM_URL) }),
+    deskIcon({ img: 'assets/social/youtube.png', label: 'YouTube', onOpen: () => openUrl(YT_URL) }),
+  ];
+  for (const id of getPins()) {
+    const g = allGames.find((x) => x.id === id); if (!g) continue;
+    icons.push(deskIcon({ gameImage: g.image || '', emoji: '🎮', label: g.title, onOpen: () => { dismissSplash(); openGame(g); } }));
+  }
+  grid.replaceChildren(...icons);
+  renderMostPlayed();
+}
+
+function renderMostPlayed() {
+  const el = $('most-played'); if (!el) return;
+  const g = mostPlayedGame();
+  if (!g) { el.hidden = true; return; }
+  el.hidden = false;
+  const ic = g.image ? mk('div', { class: 'mp-ic', style: `background-image:url("${cssUrl(g.image)}")` }) : mk('div', { class: 'mp-ic' }, '🎮');
+  el.replaceChildren(ic, mk('div', { class: 'mp-txt' },
+    mk('span', { class: 'mp-k' }, 'Most Played'), mk('span', { class: 'mp-t' }, g.title)));
+  el.onclick = () => { dismissSplash(); openGame(g); };
+}
+
+function openGamesWindow() {
+  const w = $('desk-window'); if (!w) return;
+  const pins = getPins();
+  const rows = allGames.map((g) => {
+    const pinned = pins.includes(g.id);
+    const ic = g.image ? mk('div', { class: 'dg-ic', style: `background-image:url("${cssUrl(g.image)}")` }) : mk('div', { class: 'dg-ic' }, '🎮');
+    const pinBtn = mk('button', { class: 'pin-btn' + (pinned ? ' on' : ''), type: 'button' }, pinned ? '📌 Pinned' : '📌 Pin');
+    pinBtn.addEventListener('click', () => { togglePin(g.id); openGamesWindow(); });
+    const playBtn = mk('button', { class: 'dw-open', type: 'button', onclick: () => { closeGamesWindow(); dismissSplash(); openGame(g); } }, 'Play');
+    return mk('div', { class: 'dw-game' }, ic, mk('span', { class: 'dg-nm' }, g.title),
+      mk('span', { class: 'dg-plays' }, (g.plays || 0) + ' plays'), playBtn, pinBtn);
+  });
+  w.replaceChildren(
+    mk('div', { class: 'dw-bar' }, mk('span', { class: 'dw-title' }, '📁 All Games — pin your favourites to the desktop'),
+      mk('button', { class: 'dw-x', type: 'button', onclick: closeGamesWindow }, '✕')),
+    mk('div', { class: 'dw-body' }, ...(rows.length ? rows : [mk('div', { class: 'dw-game' }, 'No games yet.')])));
+  w.hidden = false;
+}
+function closeGamesWindow() { const w = $('desk-window'); if (w) { w.hidden = true; w.replaceChildren(); } }
+
+// taskbar clock
+let clockTimer = 0;
+function tickClock() {
+  const el = $('task-clock'); if (!el) return;
+  const d = new Date(); let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, '0');
+  const ap = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12;
+  el.textContent = h + ':' + m + ' ' + ap;
+}
+
+// start menu
+function smItem(ico, label, onClick) {
+  const icoNode = typeof ico === 'string' ? mk('span', { class: 'sm-ic' }, ico)
+    : (ico.classList.add('sm-ic'), ico);
+  return mk('button', { class: 'sm-item', type: 'button', onclick: onClick }, icoNode, label);
+}
+function toggleStartMenu(force) {
+  const menu = $('start-menu'); const btn = $('start-btn'); if (!menu) return;
+  const open = force != null ? force : menu.hidden;
+  if (open) {
+    menu.replaceChildren(
+      mk('div', { class: 'sm-head' }, mk('img', { src: 'assets/logo.png', alt: '' }), 'Epic Entertainment HUB'),
+      mk('div', { class: 'sm-body' },
+        smItem('🖥️', 'Enter the HUB', () => dismissSplash()),
+        smItem('🏆', 'Leaderboards', () => { dismissSplash(); openLeaderboard(); }),
+        smItem('🎰', 'Casino', () => { dismissSplash(); openCasino(); }),
+        smItem('📁', 'All Games', () => { toggleStartMenu(false); openGamesWindow(); }),
+        mk('div', { class: 'sm-sep' }),
+        smItem(mk('img', { src: 'assets/social/discord.png', alt: '' }), 'Discord', () => openUrl(DISCORD_URL)),
+        smItem(mk('img', { src: 'assets/social/youtube.png', alt: '' }), 'YouTube', () => openUrl(YT_URL)),
+        mk('div', { class: 'sm-sep' }),
+        smItem('⏻', 'Shut Down…', () => { toggleStartMenu(false); shutDown(); })));
+    menu.hidden = false; if (btn) btn.classList.add('on');
+  } else { menu.hidden = true; menu.replaceChildren(); if (btn) btn.classList.remove('on'); }
+}
+
+function shutDown() {
+  const scr = $('shutdown-screen'); if (!scr) return;
+  playSfx('shutdown');
+  scr.replaceChildren(mk('div', {}, 'It is now safe to turn off your computer.',
+    mk('span', { class: 'sd-sub' }, '(click anywhere to wake it back up)')));
+  scr.hidden = false;
+  const wake = () => { scr.hidden = true; scr.replaceChildren(); scr.removeEventListener('click', wake); };
+  setTimeout(() => scr.addEventListener('click', wake), 700);
+}
 
 function showSplash(animate) {
   const s = $('splash'); if (!s) return;
   s.hidden = false;
   s.classList.remove('gone');
-  shownIdx = splashIdx;        // pick this visit's tagline, then advance for next time
-  renderSplashSub();
-  advanceSplash();
-  syncSplashEdit();
-  if (animate) {
-    // Play the intro once. The markup ships with .intro so it runs from first
-    // paint; only force a replay if it isn't already present (e.g. after dismiss).
-    if (!s.classList.contains('intro')) { void s.offsetWidth; s.classList.add('intro'); }
-  } else {
-    s.classList.remove('intro');   // instant (no fly-in) — e.g. returning Home
-  }
+  shownIdx = splashIdx; renderSplashSub(); advanceSplash(); syncSplashEdit();
+  renderDesktop();
+  if (animate) { s.classList.remove('booting'); void s.offsetWidth; s.classList.add('booting'); }
+  if (!clockTimer) { tickClock(); clockTimer = setInterval(tickClock, 1000); }
   splashShown = true;
   syncMusic();                     // hand the speakers to the splash song
 }
 
 // Show the ✎ tagline editor only to Owners/Admins.
-function syncSplashEdit() {
-  const btn = $('splash-edit');
-  if (btn) btn.hidden = !backend.isStaff();
-}
+function syncSplashEdit() { const btn = $('splash-edit'); if (btn) btn.hidden = !backend.isStaff(); }
+
 function dismissSplash() {
   const s = $('splash'); if (!s || !splashShown) return;
   splashShown = false;
+  toggleStartMenu(false); closeGamesWindow();
   syncMusic();                     // hand the speakers back to the hub music
   s.classList.add('gone');
-  setTimeout(() => { if (!splashShown) s.hidden = true; }, 650);
+  setTimeout(() => { if (!splashShown) s.hidden = true; }, 520);
 }
 
 (() => {
-  const enter = $('splash-enter'); if (enter) enter.addEventListener('click', () => dismissSplash());
-  const b = $('splash-board'); if (b) b.addEventListener('click', () => { dismissSplash(); openLeaderboard(); });
-  const c = $('splash-casino'); if (c) c.addEventListener('click', () => { dismissSplash(); openCasino(); });
-  const e = $('splash-edit'); if (e) e.addEventListener('click', () => dialogs.openSplashText(currentSplash || DEFAULT_SPLASH, async (text) => {
-    await backend.setSplashText(text);
-    currentSplash = text;
-    renderSplashSub();
-  }));
+  const start = $('start-btn');
+  if (start) start.addEventListener('click', (e) => { e.stopPropagation(); playStartupOnce(); toggleStartMenu(); });
+  document.addEventListener('click', (e) => {
+    const menu = $('start-menu');
+    if (menu && !menu.hidden && !menu.contains(e.target) && !(e.target.closest && e.target.closest('#start-btn'))) toggleStartMenu(false);
+  });
+  const ed = $('splash-edit');
+  if (ed) ed.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dialogs.openSplashText(currentSplash || DEFAULT_SPLASH, async (text) => {
+      await backend.setSplashText(text); currentSplash = text; renderSplashSub();
+    });
+  });
 })();
 
 /* ----------------------------- the face shop ----------------------------- */
@@ -2920,10 +3053,6 @@ function setupSidebar() {
   if (casinoBtn) casinoBtn.addEventListener('click', () => { openCasino(); closeDrawer(); });
   bar.querySelector('[data-act="request"]').addEventListener('click', () => { window.open('https://forms.gle/7CSei8ZGthE4m54b8', '_blank', 'noopener'); closeDrawer(); });
   bar.querySelector('[data-act="account"]').addEventListener('click', () => { openAccountOrAuth(); closeDrawer(); });
-  const musicBtn = bar.querySelector('[data-act="music"]');
-  const syncMusicBtn = () => { musicBtn.classList.toggle('on', musicOn); musicBtn.title = musicOn ? 'Music: On' : 'Music: Off'; };
-  musicBtn.addEventListener('click', () => { toggleMusic(); syncMusicBtn(); });
-  syncMusicBtn();
   syncSidebarAccount();
   const toggle = $('side-toggle');
   if (toggle) toggle.addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
@@ -2964,6 +3093,7 @@ async function boot() {
   ])).then(() => {
     syncNewsEdit();
     syncSplashEdit();
+    if (splashShown) renderDesktop();        // pinned games + most-played now that games are loaded
     const linked = gameFromHash();           // a share link to a HUB-added game
     if (linked && !playing) openGame(linked);
   });

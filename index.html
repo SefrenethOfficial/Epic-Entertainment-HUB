@@ -12,32 +12,23 @@
 <body>
 
 <!-- Splash / landing page (modern, animated, purple constellations) -->
-<div id="splash" class="intro">
-  <canvas id="splash-stars" aria-hidden="true"></canvas>
-  <div class="splash-glow" aria-hidden="true"></div>
-  <div class="splash-inner">
-    <div class="splash-hero">
-      <div class="splash-stage">
-        <span class="smash-ring" aria-hidden="true"></span>
-        <img id="splash-face" src="assets/logo.png" alt="Epic Entertainment HUB">
-      </div>
-      <h1 class="splash-title">EPIC ENTERTAINMENT <span>HUB</span></h1>
-    </div>
-    <div class="splash-subline">
-      <p class="splash-sub" id="splash-sub">mmmmmmmmm pizza</p>
-      <button type="button" id="splash-edit" class="splash-edit" title="Edit the tagline" aria-label="Edit the tagline" hidden>✎</button>
-    </div>
-    <div class="splash-menu">
-      <button type="button" class="splash-btn primary" id="splash-enter"><span class="sb-ico">▶</span> Enter the HUB</button>
-      <button type="button" class="splash-btn" id="splash-board"><span class="sb-ico">🏆</span> Leaderboards</button>
-      <button type="button" class="splash-btn" id="splash-casino"><span class="sb-ico">🎰</span> Casino</button>
-    </div>
-    <div class="splash-social">
-      <a class="social-btn" href="https://discord.gg/uJtrjVBge" target="_blank" rel="noopener" title="Join the Discord" aria-label="Discord"><img src="assets/social/discord.png" alt="Discord"></a>
-      <a class="social-btn" href="https://docs.google.com/forms/d/e/1FAIpQLSeQx4jy1SKRxxgdu0RqdgEF72jlH2uOkaaH_E0bTFZ-ltN2sQ/viewform" target="_blank" rel="noopener" title="Requests &amp; feedback form" aria-label="Google Form"><img src="assets/social/forms.png" alt="Google Form"></a>
-      <a class="social-btn" href="https://www.youtube.com/@Sefreneth" target="_blank" rel="noopener" title="YouTube channel" aria-label="YouTube"><img src="assets/social/youtube.png" alt="YouTube"></a>
-    </div>
+<div id="splash" class="booting">
+  <div class="desktop-icons" id="desk-icons"></div>
+  <div class="desk-note" id="desk-note">
+    <div class="note-pin">📌</div>
+    <p class="splash-sub" id="splash-sub">mmmmmmmmm pizza</p>
+    <button type="button" id="splash-edit" class="splash-edit" title="Edit the tagline" aria-label="Edit the tagline" hidden>✎</button>
   </div>
+  <button type="button" class="most-played" id="most-played" hidden></button>
+  <div class="desk-window" id="desk-window" hidden></div>
+  <div class="start-menu" id="start-menu" hidden></div>
+  <div class="taskbar">
+    <button type="button" class="start-btn" id="start-btn"><img src="assets/logo.png" alt=""><span>Start</span></button>
+    <div class="task-divider"></div>
+    <div class="task-caption">Epic Entertainment HUB</div>
+    <div class="sys-tray"><span id="task-clock">--:--</span></div>
+  </div>
+  <div class="shutdown-screen" id="shutdown-screen" hidden></div>
 </div>
 
 <!-- The whole site interface is drawn in three.js on this canvas. -->
@@ -145,7 +136,6 @@
   <button type="button" data-act="casino"><span class="ico">🎰</span><span class="label">Casino</span></button>
   <button type="button" data-act="request"><span class="ico">📣</span><span class="label">Request</span></button>
   <button type="button" data-act="account" id="side-account"><span class="ico">👤</span><span class="label">Account</span></button>
-  <button type="button" data-act="music" id="side-music"><span class="ico">🎵</span><span class="label">Music</span></button>
 </nav>
 
 <div id="toast" role="status" aria-live="polite"></div>
