@@ -48,7 +48,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /* Loading screen                                                      */
 /* ------------------------------------------------------------------ */
 
-const LOADING_IMAGES = ['assets/loading-stonks.jpg', 'assets/loading-invasion.jpg'];
+const LOADING_IMAGES = [
+  'assets/loading-stonks.jpg', 'assets/loading-invasion.jpg',
+  'assets/loading-portal.jpg', 'assets/loading-breadring.jpg', 'assets/loading-breaddemon.jpg',
+];
 const TIPS = [
   'Stonks only go up.',
   'What the heck is happening?',
@@ -57,6 +60,11 @@ const TIPS = [
   'Asking the aliens to wait a moment…',
   'Reading the newspaper while it loads…',
   'Investing in fun.',
+  'Fighting the Bread Demon…',
+  'Toasting the final boss…',
+  'Engraving the cat key ring…',
+  'Might explode if tomorrow is Tuesday.',
+  'Opening the portal to the key dimension…',
 ];
 let loadingImageIndex = 0;
 let loaderTimer = 0;
