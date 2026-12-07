@@ -160,20 +160,9 @@ shopSong.volume = 0.55;
 shopSong.preload = 'auto';
 let shopActive = false;
 
-// The splash landing page has its own song ("Fits Me Like A Glove").
-const splashSong = new Audio('assets/splash-theme.mp3');
-splashSong.loop = true;
-splashSong.volume = 0.6;
-splashSong.preload = 'auto';
-
 function syncMusic() {
-  if (secretActive) { music.pause(); shopSong.pause(); splashSong.pause(); return; }   // the secret has taken the stage
-  if (splashShown) {   // the splash plays its own song while it's up
-    music.pause(); shopSong.pause();
-    if (musicOn && !document.hidden) splashSong.play().catch(() => {}); else splashSong.pause();
-    return;
-  }
-  splashSong.pause();
+  if (secretActive) { music.pause(); shopSong.pause(); return; }   // the secret has taken the stage
+  if (splashShown) { music.pause(); shopSong.pause(); return; }    // the desktop title screen is quiet (SFX only)
   if (shopActive) {   // the shop's Friday Theme plays instead of the hub beat
     music.pause();
     if (musicOn && !document.hidden) shopSong.play().catch(() => {}); else shopSong.pause();
