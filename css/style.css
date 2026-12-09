@@ -850,6 +850,14 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .pin-btn { border: 1px solid #b7c6e0; background: #eef3fb; border-radius: 5px; cursor: pointer; padding: 6px 11px; font: 700 12px Tahoma; color: #234; flex: none; }
 .pin-btn.on { background: #ffe29a; border-color: #e3bf5a; }
 .dw-open { border: 1px solid #b7c6e0; background: #eef3fb; border-radius: 5px; cursor: pointer; padding: 6px 11px; font: 700 12px Tahoma; color: #234; flex: none; }
+.dw-stock { display: flex; align-items: center; gap: 10px; padding: 8px; border-bottom: 1px solid #eee; font: 13px Tahoma; color: #111; }
+.dw-stock.blk { background: #fff4e0; }
+.dw-stock .ds-sym { font: 800 13px Tahoma; width: 58px; flex: none; }
+.dw-stock .ds-nm { flex: 1; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-stock .ds-px { font: 700 13px Tahoma; width: 84px; text-align: right; flex: none; }
+.dw-stock .ds-chg { width: 62px; text-align: right; font: 700 13px Tahoma; flex: none; }
+.dw-stock .ds-chg.up { color: #1a9d4b; } .dw-stock .ds-chg.dn { color: #c6283e; }
+.desk-window .g-note { color: #a85d00; padding: 8px; }
 
 /* shutdown screen */
 .shutdown-screen { position: absolute; inset: 0; z-index: 20; background: #000; color: #e8a100; display: grid; place-items: center;

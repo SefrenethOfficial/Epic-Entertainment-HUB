@@ -840,6 +840,7 @@ function renderDesktop() {
     deskIcon({ emoji: '🖥️', label: 'Enter the HUB', onOpen: () => dismissSplash() }),
     deskIcon({ emoji: '🏆', label: 'Leaderboards', onOpen: () => { dismissSplash(); openLeaderboard(); } }),
     casinoEl,
+    deskIcon({ emoji: '📈', label: 'Stocks', onOpen: () => openStocksWindow() }),
     deskIcon({ emoji: '📁', label: 'All Games', onOpen: () => openGamesWindow() }),
     deskIcon({ img: 'assets/social/discord.png', label: 'Discord', onOpen: () => openUrl(DISCORD_URL) }),
     deskIcon({ img: 'assets/social/forms.png', label: 'Requests', onOpen: () => openUrl(FORM_URL) }),
@@ -961,7 +962,35 @@ function openGamesWindow() {
     mk('div', { class: 'dw-body' }, ...(rows.length ? rows : [mk('div', { class: 'dw-game' }, 'No games yet.')])));
   w.hidden = false;
 }
-function closeGamesWindow() { const w = $('desk-window'); if (w) { w.hidden = true; w.replaceChildren(); } }
+function closeGamesWindow() { clearInterval(stocksTimer); stocksTimer = 0; const w = $('desk-window'); if (w) { w.hidden = true; w.replaceChildren(); } }
+
+// A dedicated Stocks window (opened from the desktop icon). Live-refreshes.
+let stocksTimer = 0;
+async function openStocksWindow() {
+  const w = $('desk-window'); if (!w) return;
+  const paint = async () => {
+    if (w.hidden && stocksTimer) return;
+    const rows = await backend.stocks();
+    const blocked = rows.find((s) => s.blocked);
+    w.replaceChildren(
+      mk('div', { class: 'dw-bar' }, mk('span', { class: 'dw-title' }, '📈 Stock Market — live'),
+        mk('button', { class: 'dw-x', type: 'button', onclick: closeGamesWindow }, '✕')),
+      mk('div', { class: 'dw-body' },
+        ...(rows.length ? rows.map((s) => {
+          const ch = pctChange(Number(s.price), Number(s.prev_price)); const up = ch >= 0;
+          return mk('div', { class: 'dw-stock' + (s.blocked ? ' blk' : '') },
+            mk('span', { class: 'ds-sym' }, s.symbol),
+            mk('span', { class: 'ds-nm' }, s.name),
+            mk('span', { class: 'ds-px' }, money(s.price)),
+            mk('span', { class: 'ds-chg ' + (up ? 'up' : 'dn') }, (up ? '+' : '') + ch.toFixed(1) + '%'));
+        }) : [mk('div', { class: 'dw-game' }, 'Market loading…')]),
+        blocked && blocked.note ? mk('div', { class: 'g-note' }, '⚠ ' + blocked.name + ' — ' + blocked.note) : null));
+  };
+  await paint();
+  w.hidden = false;
+  clearInterval(stocksTimer);
+  stocksTimer = setInterval(() => { if (!w.hidden) paint(); else { clearInterval(stocksTimer); stocksTimer = 0; } }, 10000);
+}
 
 // taskbar clock
 let clockTimer = 0;
