@@ -28,11 +28,18 @@
   </div>
   <div class="desk-window" id="desk-window" hidden></div>
   <div class="start-menu" id="start-menu" hidden></div>
+  <div class="casino-arrow" id="casino-arrow" hidden aria-hidden="true">
+    <span class="ca-point">👈</span>
+    <span class="ca-label">EPIK STUFF</span>
+  </div>
   <div class="taskbar">
     <button type="button" class="start-btn" id="start-btn"><img src="assets/logo.png" alt=""><span>Start</span></button>
     <div class="task-divider"></div>
     <div class="task-caption">Epic Entertainment HUB</div>
-    <div class="sys-tray"><span id="task-clock">--:--</span></div>
+    <div class="sys-tray">
+      <button type="button" class="tray-mute" data-music-btn title="Mute sound">🔊</button>
+      <span id="task-clock">--:--</span>
+    </div>
   </div>
   <div class="shutdown-screen" id="shutdown-screen" hidden></div>
 </div>
@@ -142,6 +149,7 @@
   <button type="button" data-act="casino"><span class="ico">🎰</span><span class="label">Casino</span></button>
   <button type="button" data-act="request"><span class="ico">📣</span><span class="label">Request</span></button>
   <button type="button" data-act="account" id="side-account"><span class="ico">👤</span><span class="label">Account</span></button>
+  <button type="button" data-act="music" data-music-btn id="side-music"><span class="ico">🔊</span><span class="label">Sound</span></button>
 </nav>
 
 <div id="toast" role="status" aria-live="polite"></div>

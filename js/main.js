@@ -135,7 +135,8 @@ const music = new Audio('assets/backroom-beat.mp3');
 music.loop = true;
 music.volume = 0.5;
 music.preload = 'auto';
-const musicOn = true;   // always on (the music toggle was removed)
+let musicOn = true;
+try { musicOn = localStorage.getItem('eehub-music') !== 'off'; } catch (e) { /* default on */ }
 
 // Windows-style one-shot sound effects for the site.
 const SFX = {
@@ -145,6 +146,7 @@ const SFX = {
 };
 for (const k in SFX) { SFX[k].preload = 'auto'; SFX[k].volume = 0.7; }
 function playSfx(name) {
+  if (!musicOn) return;   // the mute button silences effects too
   const a = SFX[name]; if (!a) return;
   try { a.currentTime = 0; a.play().catch(() => {}); } catch (e) { /* not ready */ }
 }
@@ -194,6 +196,24 @@ function playTaDum() {
     note(392.00, 0.34, 1.1, 0.12);  // G4 shimmer on top
     setTimeout(() => ac.close().catch(() => {}), 1800);
   } catch (e) { /* no audio, no problem */ }
+}
+
+// Music blocker: mute/unmute all site audio (music + effects). Reflected in the
+// sidebar button and the desktop taskbar tray, and remembered across visits.
+function toggleMusic() {
+  musicOn = !musicOn;
+  try { localStorage.setItem('eehub-music', musicOn ? 'on' : 'off'); } catch (e) { /* not saved */ }
+  syncMusic();
+  syncMusicUi();
+  toast(musicOn ? 'Sound on' : 'Sound muted');
+}
+function syncMusicUi() {
+  document.querySelectorAll('[data-music-btn]').forEach((b) => {
+    b.classList.toggle('on', musicOn);
+    b.title = musicOn ? 'Mute sound' : 'Unmute sound';
+    const ico = b.querySelector('.ico') || b;
+    ico.textContent = musicOn ? '🔊' : '🔇';
+  });
 }
 
 ['pointerdown', 'keydown'].forEach((type) => addEventListener(type, function unlock() {
@@ -814,10 +834,12 @@ function deskIcon({ emoji, img, gameImage, label, onOpen }) {
 
 function renderDesktop() {
   const grid = $('desk-icons'); if (!grid) return;
+  const casinoEl = deskIcon({ emoji: '🎰', label: 'Casino', onOpen: () => { dismissSplash(); openCasino(); } });
+  casinoEl.id = 'casino-icon';
   const icons = [
     deskIcon({ emoji: '🖥️', label: 'Enter the HUB', onOpen: () => dismissSplash() }),
     deskIcon({ emoji: '🏆', label: 'Leaderboards', onOpen: () => { dismissSplash(); openLeaderboard(); } }),
-    deskIcon({ emoji: '🎰', label: 'Casino', onOpen: () => { dismissSplash(); openCasino(); } }),
+    casinoEl,
     deskIcon({ emoji: '📁', label: 'All Games', onOpen: () => openGamesWindow() }),
     deskIcon({ img: 'assets/social/discord.png', label: 'Discord', onOpen: () => openUrl(DISCORD_URL) }),
     deskIcon({ img: 'assets/social/forms.png', label: 'Requests', onOpen: () => openUrl(FORM_URL) }),
@@ -829,6 +851,18 @@ function renderDesktop() {
   }
   grid.replaceChildren(...icons);
   renderMostPlayed();
+  placeCasinoArrow();
+}
+
+// Point the big glowing "EPIK STUFF" arrow at the Casino desktop icon.
+function placeCasinoArrow() {
+  const arrow = $('casino-arrow'); const icon = $('casino-icon');
+  if (!arrow || !icon) return;
+  const r = icon.getBoundingClientRect();
+  if (!r.width) { arrow.hidden = true; return; }
+  arrow.style.top = (r.top + r.height / 2) + 'px';
+  arrow.style.left = (r.right + 10) + 'px';
+  arrow.hidden = false;
 }
 
 function renderMostPlayed() {
@@ -980,6 +1014,7 @@ function showSplash(animate) {
   s.classList.remove('gone');
   shownIdx = splashIdx; renderSplashSub(); advanceSplash(); syncSplashEdit();
   renderDesktop();
+  syncMusicUi();
   startWidgets();                  // top players, rarest loot, stock ticker
   if (animate) { s.classList.remove('booting'); void s.offsetWidth; s.classList.add('booting'); }
   if (!clockTimer) { tickClock(); clockTimer = setInterval(tickClock, 1000); }
@@ -1002,6 +1037,8 @@ function dismissSplash() {
 (() => {
   const start = $('start-btn');
   if (start) start.addEventListener('click', (e) => { e.stopPropagation(); playStartupOnce(); toggleStartMenu(); });
+  document.querySelectorAll('.tray-mute[data-music-btn]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); toggleMusic(); }));
+  window.addEventListener('resize', () => { if (splashShown) placeCasinoArrow(); });
   document.addEventListener('click', (e) => {
     const menu = $('start-menu');
     if (menu && !menu.hidden && !menu.contains(e.target) && !(e.target.closest && e.target.closest('#start-btn'))) toggleStartMenu(false);
@@ -3119,6 +3156,9 @@ function setupSidebar() {
   if (casinoBtn) casinoBtn.addEventListener('click', () => { openCasino(); closeDrawer(); });
   bar.querySelector('[data-act="request"]').addEventListener('click', () => { window.open('https://forms.gle/7CSei8ZGthE4m54b8', '_blank', 'noopener'); closeDrawer(); });
   bar.querySelector('[data-act="account"]').addEventListener('click', () => { openAccountOrAuth(); closeDrawer(); });
+  const musicBtn = bar.querySelector('[data-act="music"]');
+  if (musicBtn) musicBtn.addEventListener('click', () => toggleMusic());
+  syncMusicUi();
   syncSidebarAccount();
   const toggle = $('side-toggle');
   if (toggle) toggle.addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
@@ -3159,7 +3199,7 @@ async function boot() {
   ])).then(() => {
     syncNewsEdit();
     syncSplashEdit();
-    if (splashShown) renderDesktop();        // pinned games + most-played now that games are loaded
+    if (splashShown) { renderDesktop(); renderTicker(); renderTopPlayers(); renderRarest(); }   // refresh now that the backend is connected
     const linked = gameFromHash();           // a share link to a HUB-added game
     if (linked && !playing) openGame(linked);
   });
