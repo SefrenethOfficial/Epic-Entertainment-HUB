@@ -923,11 +923,25 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .rs-name { font: 800 14px Tahoma, sans-serif; color: #fff; line-height: 1.15; max-width: 118px;
   overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .rs-rar { font: 900 13px Tahoma, sans-serif; letter-spacing: 1px; }
-.rs-owner { font: 700 12px Tahoma, sans-serif; color: #cfe0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 118px; }
+.rs-owner { display: flex; align-items: center; gap: 5px; max-width: 118px;
+  font: 700 12px Tahoma, sans-serif; color: #cfe0ff; }
+.rs-av { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex: 0 0 auto;
+  border: 2px solid var(--rar, #b0c3d9); background: #0b1430; box-shadow: 0 0 8px rgba(0,0,0,.5); }
+.rs-owner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-open { pointer-events: auto; cursor: pointer; margin-top: 18px;
+  font: 900 18px 'Press Start 2P', Tahoma, sans-serif; letter-spacing: 1px; color: #fff;
+  padding: 14px 26px; border-radius: 14px; border: 2px solid rgba(255,255,255,.65);
+  background: linear-gradient(180deg, #7b2ff7, #5b16c8); text-shadow: 0 2px 4px rgba(0,0,0,.6);
+  box-shadow: 0 8px 22px rgba(90,20,200,.6), 0 0 18px rgba(170,120,255,.55);
+  animation: rsOpenPulse 1.6s ease-in-out infinite; }
+.rs-open:hover { transform: translateY(-2px); filter: brightness(1.12); }
+.rs-open:active { transform: translateY(1px); }
+@keyframes rsOpenPulse { 0%,100% { box-shadow: 0 8px 22px rgba(90,20,200,.6), 0 0 14px rgba(170,120,255,.45); }
+  50% { box-shadow: 0 8px 26px rgba(90,20,200,.75), 0 0 28px rgba(190,140,255,.8); } }
 @media (max-width: 900px) {
   .rarest-showcase { left: 100px; right: 185px; }
   .rs-card { width: 100px; padding: 10px 6px; } .rs-img { width: 60px; height: 60px; } .rs-head { font-size: 17px; margin-bottom: 10px; }
-  .rs-grid { gap: 8px; }
+  .rs-grid { gap: 8px; } .rs-open { font-size: 14px; padding: 11px 18px; margin-top: 12px; }
 }
 
 /* taskbar mute button */

@@ -912,7 +912,7 @@ async function renderTopPlayers() {
 
 async function renderRarest() {
   const el = $('rarest-showcase'); if (!el) return;
-  const rows = await backend.topItems(5);
+  const rows = await backend.topItems(6);
   if (!rows.length) { el.hidden = true; return; }
   el.hidden = false;
   el.replaceChildren(
@@ -923,7 +923,11 @@ async function renderRarest() {
         : mk('div', { class: 'rs-img ph' }, '🎁'),
       mk('div', { class: 'rs-name rar-fx rar-fx-' + it.rarity }, it.item_name),
       mk('div', { class: 'rs-rar rar-fx rar-fx-' + it.rarity }, rarLabel(it.rarity)),
-      mk('div', { class: 'rs-owner' }, '👤 ' + it.owner)))));
+      mk('div', { class: 'rs-owner' },
+        mk('img', { class: 'rs-av lb-av', src: backend.pfpSrc(it.pfp), alt: '', draggable: false }),
+        mk('span', { class: 'rs-owner-name' }, it.owner))))),
+    mk('button', { class: 'rs-open', type: 'button',
+      onclick: () => { casGame = 'crates'; dismissSplash(); openCasino(); } }, '🎁 OPEN CRATES!'));
 }
 
 async function renderTicker() {
