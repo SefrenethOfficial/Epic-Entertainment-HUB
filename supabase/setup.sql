@@ -1075,3 +1075,27 @@ on conflict (symbol) do nothing;
 drop policy if exists "trash own inventory" on public.crate_inventory;
 create policy "trash own inventory" on public.crate_inventory
   for delete to authenticated using (user_id = auth.uid());
+
+-- =====================================================================
+-- Hidden accounts: a profile with hidden=true is excluded from all public
+-- rankings (leaderboards, top players, rarest-loot showcase). The owner is
+-- hidden so their own stats don't count. (Their own profile still shows
+-- their stats to themselves; only the public boards exclude them.)
+-- =====================================================================
+alter table public.profiles add column if not exists hidden boolean not null default false;
+update public.profiles set hidden = true where rank = 'owner';
+
+drop view if exists public.hub_board_alltime;  drop view if exists public.hub_board_diamonds;
+drop view if exists public.hub_board_epic;      drop view if exists public.hub_board_weekly;
+create view public.hub_board_alltime with (security_invoker = true) as
+  select username, rank, pfp, xp as score from public.profiles where not hidden order by xp desc, username limit 500;
+create view public.hub_board_diamonds with (security_invoker = true) as
+  select username, rank, pfp, diamonds as score from public.profiles where not hidden order by diamonds desc, username limit 500;
+create view public.hub_board_epic with (security_invoker = true) as
+  select username, rank, pfp, epic_points as score from public.profiles where not hidden order by epic_points desc, username limit 500;
+create view public.hub_board_weekly with (security_invoker = true) as
+  select username, rank, pfp, weekly_xp as score from public.profiles
+  where not hidden and week_key = public.hub_week_key() order by weekly_xp desc, username limit 500;
+grant select on public.hub_board_alltime, public.hub_board_diamonds,
+  public.hub_board_epic, public.hub_board_weekly to anon, authenticated;
+-- hub_top_items also filters out items owned by hidden profiles (where not p.hidden).
