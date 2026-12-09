@@ -850,6 +850,31 @@ export async function awardPlay(gameKey) {
   return Boolean(row && row.awarded);
 }
 
+// Splash widgets ------------------------------------------------------------
+// Top N players by XP (from the public leaderboard view).
+export async function topPlayers(n = 3) {
+  if (!db) return [];
+  const { data, error } = await db.from('hub_board_alltime').select('username, pfp, score, rank').limit(n);
+  if (error) return [];
+  return data || [];
+}
+
+// The rarest loot-case items currently owned, with their owners.
+export async function topItems(n = 6) {
+  if (!db) return [];
+  const { data, error } = await db.rpc('hub_top_items', { p_limit: n });
+  if (error) return [];
+  return data || [];
+}
+
+// The live stock ticker (display-only; prices drift server-side).
+export async function stocks() {
+  if (!db) return [];
+  const { data, error } = await db.rpc('hub_stocks');
+  if (error) return [];
+  return data || [];
+}
+
 // Read one player's current point totals (public, readable by anyone).
 export async function getPoints(username) {
   if (!db || !username) return null;

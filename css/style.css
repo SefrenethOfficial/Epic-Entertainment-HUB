@@ -853,6 +853,49 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .shutdown-screen[hidden] { display: none; }
 .shutdown-screen .sd-sub { display: block; margin-top: 12px; font: 400 14px Tahoma; color: #bbb; }
 
+/* --- splash widgets: stock ticker + right-hand gadget column --- */
+.desktop-icons { top: 40px; }   /* clear the ticker */
+.desk-ticker { position: absolute; top: 0; left: 0; right: 0; height: 30px; overflow: hidden; z-index: 4;
+  background: linear-gradient(#0a1830, #0f2a52); border-bottom: 1px solid rgba(255,255,255,.2);
+  display: flex; align-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.ticker-track { display: inline-flex; align-items: center; gap: 30px; white-space: nowrap; padding-left: 100%;
+  animation: tickerScroll 42s linear infinite; }
+@keyframes tickerScroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.tk { font: 700 13px "Consolas", monospace; color: #cfe0ff; display: inline-flex; align-items: center; gap: 7px; }
+.tk .tk-sym { color: #fff; }
+.tk .tk-up { color: #4dff91; } .tk .tk-dn { color: #ff6b84; }
+.tk.blocked .tk-sym { color: #ffd84d; } .tk.blocked::after { content: '⚠ BLOCKED'; color: #ffb020; font-size: 11px; }
+
+.desk-gadgets { position: absolute; top: 40px; right: 14px; bottom: 52px; width: 216px;
+  display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overflow-x: hidden; z-index: 3; padding-bottom: 4px; }
+.desk-gadgets::-webkit-scrollbar { width: 8px; } .desk-gadgets::-webkit-scrollbar-thumb { background: rgba(255,255,255,.3); border-radius: 4px; }
+.desk-gadgets .desk-note { position: relative; top: auto; right: auto; width: auto; transform: rotate(-1.5deg); margin: 6px 6px 2px; }
+.desk-gadgets .most-played { position: relative; right: auto; bottom: auto; width: 100%; box-sizing: border-box; }
+
+.gadget { background: rgba(8,22,46,.74); border: 1px solid rgba(255,255,255,.22); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0,0,0,.4); backdrop-filter: blur(4px); color: #eaf1ff; }
+.gadget[hidden] { display: none; }
+.g-head { display: flex; align-items: center; gap: 6px; padding: 8px 11px; font: 800 12px Tahoma; letter-spacing: .5px;
+  text-transform: uppercase; color: #fff; background: linear-gradient(#245edb, #163a8f); }
+.g-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.g-row { display: flex; align-items: center; gap: 8px; font: 12px Tahoma; }
+.g-rank { width: 16px; text-align: center; font: 800 13px Tahoma; color: #ffd84d; flex: none; }
+.g-av { width: 22px; height: 22px; border-radius: 50%; object-fit: contain; background: rgba(255,255,255,.1); padding: 1px; flex: none; }
+.g-nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; font-weight: 600; }
+.g-sc { color: #9affc8; font: 700 12px Tahoma; flex: none; }
+.g-item-img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+.g-item-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.g-item-name { font: 700 12px Tahoma; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-item-owner { font: 11px Tahoma; color: #bcd0f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-rar { font: 800 10px Tahoma; letter-spacing: .5px; flex: none; }
+.g-stock { display: flex; align-items: baseline; gap: 6px; font: 12px Tahoma; }
+.g-stock .s-sym { font: 800 12px Tahoma; color: #fff; width: 50px; flex: none; }
+.g-stock .s-px { color: #dfe9ff; flex: 1; }
+.g-stock .s-chg.up { color: #4dff91; } .g-stock .s-chg.dn { color: #ff6b84; }
+.g-stock.blocked { background: rgba(80,40,0,.3); border-radius: 6px; padding: 3px 5px; }
+.g-note { font: italic 10.5px Tahoma; color: #ffcf6a; padding: 2px 4px 0; }
+@media (max-width: 640px) { .desk-gadgets { width: 170px; } .ticker-track { animation-duration: 28s; } }
+
 /* ========================= versus (multiplayer) ========================= */
 .cas-btn.sm { padding: 7px 14px; font-size: 13px; box-shadow: 0 3px 0 #a9741a; }
 .cas-btn.ghost { background: linear-gradient(#4d2770, #3a1d55); color: #fff; box-shadow: 0 4px 0 #26133b; }

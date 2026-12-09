@@ -1033,3 +1033,40 @@ end $$;
 -- Full function bodies (hub_match_create/join/cancel/leave, hub_chess_move/resign,
 -- hub_bj_start/hit/stand/advance/settle) are in migration
 -- multiplayer_matches_chess_blackjack_br; see Supabase migration history.
+
+-- =====================================================================
+-- Splash widgets: rarest owned items (with owners), and a stock ticker.
+-- Stocks are display-only (no trading); prices drift server-side over time.
+-- Epic Entertainment LLC (EELLC) is "blocked" and very unstable.
+-- =====================================================================
+create or replace function public.hub_top_items(p_limit int default 6)
+returns table(item_name text, item_image text, rarity text, owner text, pfp text, obtained_at timestamptz)
+language sql security definer set search_path=public stable as $$
+  select ci.item_name, ci.item_image, ci.rarity, p.username, p.pfp, ci.obtained_at
+  from public.crate_inventory ci join public.profiles p on p.id = ci.user_id
+  order by coalesce(array_position(
+      array['common','uncommon','rare','epic','legendary','mythic','ancient','divine','celestial','godly','epoc'],
+      ci.rarity), 0) desc, ci.obtained_at desc
+  limit greatest(1, least(20, coalesce(p_limit, 6)));
+$$;
+grant execute on function public.hub_top_items(int) to anon, authenticated;
+
+create table if not exists public.stocks (
+  symbol text primary key, name text not null, price numeric not null, prev_price numeric not null,
+  volatility numeric not null default 0.03, blocked boolean not null default false,
+  note text, updated_at timestamptz not null default now());
+alter table public.stocks enable row level security;
+drop policy if exists stocks_read on public.stocks;
+create policy stocks_read on public.stocks for select to anon, authenticated using (true);
+insert into public.stocks(symbol,name,price,prev_price,volatility,blocked,note) values
+ ('EELLC','Epic Entertainment LLC', 420, 420, 0.33, true, 'May be unstable due to it being blocked'),
+ ('TACO','Tacocraft Foods', 88, 88, 0.06, false, null),
+ ('ALCH','Alchemo Labs', 152, 152, 0.11, false, null),
+ ('TREE','God of Tree Timber', 61, 61, 0.05, false, null),
+ ('PHYS','Physick Dynamics', 204, 204, 0.09, false, null),
+ ('NAVL','Navality Shipping', 73, 73, 0.07, false, null),
+ ('BREAD','Bread Demon Bakeries', 13, 13, 0.18, false, 'Possessed'),
+ ('DIAM','Diamond Hands Inc', 666, 666, 0.14, false, null)
+on conflict (symbol) do nothing;
+-- hub_stocks(): lazily drifts each price (min 9s between ticks) and returns the market.
+-- Full body in migration splash_top_items_and_stocks_ticker.

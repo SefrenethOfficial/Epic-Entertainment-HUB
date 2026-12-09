@@ -842,6 +842,73 @@ function renderMostPlayed() {
   el.onclick = () => { dismissSplash(); openGame(g); };
 }
 
+/* --- splash desktop gadgets: top players, rarest loot, stock ticker --- */
+let widgetTimer = 0, tickerTimer = 0;
+const pctChange = (cur, prev) => (prev ? ((cur - prev) / prev) * 100 : 0);
+const money = (n) => '$' + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const rarLabel = (r) => (r === 'epoc' ? 'EPOC' : (r || '').charAt(0).toUpperCase() + (r || '').slice(1));
+
+async function renderTopPlayers() {
+  const g = $('g-top-players'); if (!g) return;
+  const rows = await backend.topPlayers(3);
+  if (!rows.length) { g.hidden = true; return; }
+  g.hidden = false;
+  g.replaceChildren(mk('div', { class: 'g-head' }, '🏆 Top Players'),
+    mk('div', { class: 'g-body' }, ...rows.map((p, i) => mk('div', { class: 'g-row' },
+      mk('span', { class: 'g-rank' }, '#' + (i + 1)),
+      mk('img', { class: 'g-av', src: backend.pfpSrc(p.pfp), alt: '', draggable: false }),
+      mk('span', { class: 'g-nm' }, p.username),
+      mk('span', { class: 'g-sc' }, Number(p.score || 0).toLocaleString() + ' XP')))));
+}
+
+async function renderRarest() {
+  const g = $('g-rarest'); if (!g) return;
+  const rows = await backend.topItems(5);
+  if (!rows.length) { g.hidden = true; return; }
+  g.hidden = false;
+  g.replaceChildren(mk('div', { class: 'g-head' }, '💎 Rarest Loot'),
+    mk('div', { class: 'g-body' }, ...rows.map((it) => mk('div', { class: 'g-row' },
+      it.item_image ? mk('img', { class: 'g-item-img', src: it.item_image, alt: '', draggable: false }) : mk('span', { class: 'g-item-img' }, '🎁'),
+      mk('div', { class: 'g-item-txt' },
+        mk('span', { class: 'g-item-name rar-fx rar-fx-' + it.rarity }, it.item_name),
+        mk('span', { class: 'g-item-owner' }, 'owned by ' + it.owner)),
+      mk('span', { class: 'g-rar rar-fx rar-fx-' + it.rarity }, rarLabel(it.rarity))))));
+}
+
+async function renderTicker() {
+  const el = $('desk-ticker'); const g = $('g-market');
+  const rows = await backend.stocks();
+  if (!rows.length) { if (el) el.replaceChildren(); if (g) g.hidden = true; return; }
+  if (el) {
+    const chip = (s) => {
+      const ch = pctChange(Number(s.price), Number(s.prev_price)); const up = ch >= 0;
+      return mk('span', { class: 'tk' + (s.blocked ? ' blocked' : '') },
+        mk('b', { class: 'tk-sym' }, s.symbol), money(s.price),
+        mk('span', { class: up ? 'tk-up' : 'tk-dn' }, (up ? '▲' : '▼') + Math.abs(ch).toFixed(1) + '%'));
+    };
+    el.replaceChildren(mk('div', { class: 'ticker-track' }, ...rows.map(chip), ...rows.map(chip)));
+  }
+  if (g) {
+    g.hidden = false;
+    const blocked = rows.find((s) => s.blocked);
+    g.replaceChildren(mk('div', { class: 'g-head' }, '📈 Stock Market'),
+      mk('div', { class: 'g-body' }, ...rows.map((s) => {
+        const ch = pctChange(Number(s.price), Number(s.prev_price)); const up = ch >= 0;
+        return mk('div', { class: 'g-stock' + (s.blocked ? ' blocked' : '') },
+          mk('span', { class: 's-sym' }, s.symbol),
+          mk('span', { class: 's-px' }, money(s.price)),
+          mk('span', { class: 's-chg ' + (up ? 'up' : 'dn') }, (up ? '+' : '') + ch.toFixed(1) + '%'));
+      }), blocked && blocked.note ? mk('div', { class: 'g-note' }, '⚠ ' + blocked.name + ' — ' + blocked.note) : null));
+  }
+}
+
+function startWidgets() {
+  renderTicker(); renderTopPlayers(); renderRarest();
+  if (!tickerTimer) tickerTimer = setInterval(() => { if (splashShown && !document.hidden) renderTicker(); }, 10000);
+  if (!widgetTimer) widgetTimer = setInterval(() => { if (splashShown && !document.hidden) { renderTopPlayers(); renderRarest(); } }, 30000);
+}
+function stopWidgets() { clearInterval(tickerTimer); tickerTimer = 0; clearInterval(widgetTimer); widgetTimer = 0; }
+
 function openGamesWindow() {
   const w = $('desk-window'); if (!w) return;
   const pins = getPins();
@@ -913,10 +980,11 @@ function showSplash(animate) {
   s.classList.remove('gone');
   shownIdx = splashIdx; renderSplashSub(); advanceSplash(); syncSplashEdit();
   renderDesktop();
+  startWidgets();                  // top players, rarest loot, stock ticker
   if (animate) { s.classList.remove('booting'); void s.offsetWidth; s.classList.add('booting'); }
   if (!clockTimer) { tickClock(); clockTimer = setInterval(tickClock, 1000); }
   splashShown = true;
-  syncMusic();                     // hand the speakers to the splash song
+  syncMusic();
 }
 
 // Show the ✎ tagline editor only to Owners/Admins.
@@ -925,7 +993,7 @@ function syncSplashEdit() { const btn = $('splash-edit'); if (btn) btn.hidden = 
 function dismissSplash() {
   const s = $('splash'); if (!s || !splashShown) return;
   splashShown = false;
-  toggleStartMenu(false); closeGamesWindow();
+  toggleStartMenu(false); closeGamesWindow(); stopWidgets();
   syncMusic();                     // hand the speakers back to the hub music
   s.classList.add('gone');
   setTimeout(() => { if (!splashShown) s.hidden = true; }, 520);
