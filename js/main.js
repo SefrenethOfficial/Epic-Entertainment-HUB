@@ -856,6 +856,7 @@ function renderDesktop() {
     casinoEl,
     deskIcon({ emoji: '📈', label: 'Stocks', onOpen: () => openStocksWindow() }),
     deskIcon({ emoji: '📁', label: 'All Games', onOpen: () => openGamesWindow() }),
+    deskIcon({ emoji: '🎬', label: 'Videos', onOpen: () => openVideosWindow() }),
     deskIcon({ img: 'assets/social/discord.png', label: 'Discord', onOpen: () => openUrl(DISCORD_URL) }),
     deskIcon({ img: 'assets/social/forms.png', label: 'Requests', onOpen: () => openUrl(FORM_URL) }),
     deskIcon({ img: 'assets/social/youtube.png', label: 'YouTube', onOpen: () => openUrl(YT_URL) }),
@@ -1010,6 +1011,41 @@ async function openStocksWindow() {
   w.hidden = false;
   clearInterval(stocksTimer);
   stocksTimer = setInterval(() => { if (!w.hidden) paint(); else { clearInterval(stocksTimer); stocksTimer = 0; } }, 10000);
+}
+
+// A simple Videos window — staff add MP4 links, everyone watches.
+async function openVideosWindow() {
+  const w = $('desk-window'); if (!w) return;
+  const paint = async () => {
+    let vids = [];
+    try { vids = await backend.listVideos(); } catch (e) { /* show empty on error */ }
+    const list = vids.length
+      ? vids.map((v) => mk('div', { class: 'vw-item' },
+          mk('div', { class: 'vw-top' }, mk('span', { class: 'vw-nm' }, v.title),
+            backend.isStaff() ? mk('button', { class: 'vw-del', type: 'button', title: 'Remove',
+              onclick: async () => { try { await backend.removeVideo(v.id); await paint(); } catch (e) { toast(e.message); } } }, '🗑') : null),
+          mk('video', { class: 'vw-video', src: v.url, controls: 'controls', preload: 'metadata', playsinline: 'playsinline' })))
+      : [mk('div', { class: 'dw-game' }, 'No videos yet.' + (backend.isStaff() ? ' Add one below 👇' : ''))];
+
+    let addForm = null;
+    if (backend.isStaff()) {
+      const title = mk('input', { class: 'vw-in', type: 'text', placeholder: 'Title', maxlength: '80' });
+      const url = mk('input', { class: 'vw-in vw-url', type: 'url', placeholder: 'MP4 link (https://….mp4)' });
+      const add = mk('button', { class: 'vw-add', type: 'button' }, '+ Add video');
+      add.addEventListener('click', async () => {
+        add.disabled = true;
+        try { await backend.addVideo(title.value, url.value); title.value = ''; url.value = ''; await paint(); }
+        catch (e) { toast(e.message); } finally { add.disabled = false; }
+      });
+      addForm = mk('div', { class: 'vw-addbar' }, title, url, add);
+    }
+    w.replaceChildren(
+      mk('div', { class: 'dw-bar' }, mk('span', { class: 'dw-title' }, '🎬 Videos'),
+        mk('button', { class: 'dw-x', type: 'button', onclick: closeGamesWindow }, '✕')),
+      mk('div', { class: 'dw-body vw-body' }, ...list, addForm));
+  };
+  await paint();
+  w.hidden = false;
 }
 
 // taskbar clock
@@ -3280,6 +3316,7 @@ async function boot() {
       crates: () => crateData,
       openInventory,
       market: () => marketData,
+      openVideosWindow,
     };
   }
 
