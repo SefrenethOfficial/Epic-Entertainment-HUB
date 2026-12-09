@@ -911,17 +911,19 @@ async function renderTopPlayers() {
 }
 
 async function renderRarest() {
-  const g = $('g-rarest'); if (!g) return;
+  const el = $('rarest-showcase'); if (!el) return;
   const rows = await backend.topItems(5);
-  if (!rows.length) { g.hidden = true; return; }
-  g.hidden = false;
-  g.replaceChildren(mk('div', { class: 'g-head' }, '💎 Rarest Loot'),
-    mk('div', { class: 'g-body' }, ...rows.map((it) => mk('div', { class: 'g-row' },
-      it.item_image ? mk('img', { class: 'g-item-img', src: it.item_image, alt: '', draggable: false }) : mk('span', { class: 'g-item-img' }, '🎁'),
-      mk('div', { class: 'g-item-txt' },
-        mk('span', { class: 'g-item-name rar-fx rar-fx-' + it.rarity }, it.item_name),
-        mk('span', { class: 'g-item-owner' }, 'owned by ' + it.owner)),
-      mk('span', { class: 'g-rar rar-fx rar-fx-' + it.rarity }, rarLabel(it.rarity))))));
+  if (!rows.length) { el.hidden = true; return; }
+  el.hidden = false;
+  el.replaceChildren(
+    mk('div', { class: 'rs-head' }, '💎 Rarest Loot in the HUB'),
+    mk('div', { class: 'rs-grid' }, ...rows.map((it) => mk('div', { class: 'rs-card rar-card-' + it.rarity },
+      it.item_image
+        ? mk('img', { class: 'rs-img open-face', src: it.item_image, alt: '', draggable: false })
+        : mk('div', { class: 'rs-img ph' }, '🎁'),
+      mk('div', { class: 'rs-name rar-fx rar-fx-' + it.rarity }, it.item_name),
+      mk('div', { class: 'rs-rar rar-fx rar-fx-' + it.rarity }, rarLabel(it.rarity)),
+      mk('div', { class: 'rs-owner' }, '👤 ' + it.owner)))));
 }
 
 async function renderTicker() {

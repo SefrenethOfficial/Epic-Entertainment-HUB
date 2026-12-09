@@ -908,6 +908,28 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .g-note { font: italic 10.5px Tahoma; color: #ffcf6a; padding: 2px 4px 0; }
 @media (max-width: 640px) { .desk-gadgets { width: 170px; } .ticker-track { animation-duration: 28s; } }
 
+/* big centered Rarest Loot showcase (in the open middle of the desktop) */
+.rarest-showcase { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3;
+  left: 118px; right: 240px; text-align: center; pointer-events: none; }
+.rarest-showcase[hidden] { display: none; }
+.rs-head { font: 900 22px Tahoma, sans-serif; color: #fff; letter-spacing: 1px; margin-bottom: 14px;
+  text-shadow: 0 2px 6px rgba(0,0,0,.6), 0 0 14px rgba(120,180,255,.5); }
+.rs-grid { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.rs-card { width: 134px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px 12px;
+  border-radius: 14px; background: rgba(8,16,36,.72); border: 1px solid rgba(255,255,255,.28);
+  box-shadow: 0 8px 22px rgba(0,0,0,.5); backdrop-filter: blur(5px); --rar: #b0c3d9; }
+.rs-img { width: 86px; height: 86px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+.rs-img.ph { display: grid; place-items: center; font-size: 56px; }
+.rs-name { font: 800 14px Tahoma, sans-serif; color: #fff; line-height: 1.15; max-width: 118px;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rs-rar { font: 900 13px Tahoma, sans-serif; letter-spacing: 1px; }
+.rs-owner { font: 700 12px Tahoma, sans-serif; color: #cfe0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 118px; }
+@media (max-width: 900px) {
+  .rarest-showcase { left: 100px; right: 185px; }
+  .rs-card { width: 100px; padding: 10px 6px; } .rs-img { width: 60px; height: 60px; } .rs-head { font-size: 17px; margin-bottom: 10px; }
+  .rs-grid { gap: 8px; }
+}
+
 /* taskbar mute button */
 .tray-mute { border: 0; background: none; cursor: pointer; font-size: 17px; line-height: 1; padding: 0 8px 0 0; color: #fff; }
 .tray-mute:hover { filter: brightness(1.2); }
