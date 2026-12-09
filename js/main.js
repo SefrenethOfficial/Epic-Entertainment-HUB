@@ -223,6 +223,20 @@ function syncMusicUi() {
 }, true));
 document.addEventListener('visibilitychange', syncMusic);
 
+// Any character/avatar image that fails to load (an uploaded face that's gone,
+// or one referenced before the face catalogue has loaded) falls back to the
+// default Awesome Face instead of showing a broken icon.
+const AVATAR_RE = /(^|\s)(lb-av|g-av|side-av|win-avatar|open-face|pack-face)(\s|$)/;
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (!t || t.tagName !== 'IMG' || t.dataset.fellback) return;
+  const src = t.getAttribute('src') || '';
+  if (AVATAR_RE.test(t.className) || /\/assets\/pfp\//.test(src)) {
+    t.dataset.fellback = '1';
+    t.src = 'assets/pfp/classic.png';
+  }
+}, true);
+
 /* ------------------------------------------------------------------ */
 /* (shhh)                                                              */
 /* ------------------------------------------------------------------ */
@@ -3221,7 +3235,11 @@ async function boot() {
     pointsChanged: () => { refreshBoard(); },
     listed: async () => { if (invRepaint) await invRepaint(); await marketChanged(); } });
   backend.onAccountChange(() => { renderQuickList(); syncNewsEdit(); syncSplashEdit(); syncSidebarAccount(); if (hub) hub.rebuild(); if (lbOpen) renderBoardPage(); if (shopOpen) renderShop(); if (casinoOpen) renderCasino(); });
-  backend.loadFaces().then(() => { if (hub) hub.rebuild(); syncSidebarAccount(); });   // resolve uploaded-face avatars
+  backend.loadFaces().then(() => {
+    if (hub) hub.rebuild(); syncSidebarAccount();
+    if (splashShown) { renderTopPlayers(); renderRarest(); }   // re-resolve avatars with the loaded catalogue
+    if (lbOpen) renderBoardPage();
+  });
   backend.start().then(() => Promise.all([refreshGames(), refreshBoard(),
     backend.getNews().then(renderNews),
     backend.getSplashText().then((t) => { currentSplash = t || ''; if (splashShown) renderSplashSub(); }),
