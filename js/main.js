@@ -1573,7 +1573,9 @@ async function openInventory() {
     const grid = inv.length
       ? mk('div', { class: 'inv-grid' }, ...inv.map((it) => mk('div', { class: 'inv-cell' },
           itemCard(it),
-          mk('button', { class: 'sell-btn', type: 'button', onclick: () => dialogs.openSellItem(it) }, '💰 Sell'))))
+          mk('div', { class: 'inv-actions' },
+            mk('button', { class: 'sell-btn', type: 'button', onclick: () => dialogs.openSellItem(it) }, '💰 Sell'),
+            mk('button', { class: 'trash-btn', type: 'button', title: 'Trash this item', onclick: () => trashItemFlow(it, paint) }, '🗑 Trash')))))
       : mk('div', { class: 'crate-empty' }, 'No items yet — open a crate!');
     stage.replaceChildren(mk('div', { class: 'co-wrap' },
       mk('div', { class: 'co-title' }, '🎒 Your Items (' + inv.length + ')'),
@@ -1586,6 +1588,13 @@ async function openInventory() {
   stage.addEventListener('click', (e) => { if (e.target === stage) close(); }, { once: true });
 }
 let invRepaint = null;
+
+// Trash an item for good (owner-only; confirmed since it can't be undone).
+async function trashItemFlow(it, repaint) {
+  if (!confirm('Trash "' + (it.item_name || 'this item') + '"? This permanently deletes it and cannot be undone.')) return;
+  try { await backend.trashItem(it.id); toast('Trashed ' + (it.item_name || 'item') + '.'); await repaint(); }
+  catch (e) { toast(e.message || 'Could not trash that item'); }
+}
 
 /* ---- the Selling Hall (player market) ---- */
 let marketData = null;

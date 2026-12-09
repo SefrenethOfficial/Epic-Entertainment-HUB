@@ -556,6 +556,14 @@ export async function listItem(inventoryId, price) {
   if (error) throw fail(error);
 }
 
+// Trash (permanently delete) an item from your own inventory. RLS allows a
+// player to delete only their own rows, so no one can trash another's items.
+export async function trashItem(inventoryId) {
+  need(); if (!me) throw new Error('Pick a username first.');
+  const { error } = await db.from('crate_inventory').delete().eq('id', inventoryId).eq('user_id', me.id);
+  if (error) throw fail(error);
+}
+
 // Pull your own listing back.
 export async function cancelListing(listingId) {
   need(); if (!me) throw new Error('Pick a username first.');

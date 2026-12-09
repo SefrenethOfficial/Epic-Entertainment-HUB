@@ -1070,3 +1070,8 @@ insert into public.stocks(symbol,name,price,prev_price,volatility,blocked,note) 
 on conflict (symbol) do nothing;
 -- hub_stocks(): lazily drifts each price (min 9s between ticks) and returns the market.
 -- Full body in migration splash_top_items_and_stocks_ticker.
+
+-- Players can trash (delete) items in their OWN inventory, and only their own.
+drop policy if exists "trash own inventory" on public.crate_inventory;
+create policy "trash own inventory" on public.crate_inventory
+  for delete to authenticated using (user_id = auth.uid());

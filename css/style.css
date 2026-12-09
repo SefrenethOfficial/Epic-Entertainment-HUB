@@ -624,6 +624,10 @@ body.game-open #casino, body.loading #casino { display: none !important; }
 .inv-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .sell-btn { background: #7CFC58; color: #10350a; border: 0; border-radius: 6px; padding: 5px 12px; cursor: pointer; font: bold 12px var(--sans); }
 .sell-btn:hover { background: #95ff78; }
+.inv-actions { display: flex; gap: 6px; }
+.trash-btn { background: #c65b6f; color: #fff; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; font: bold 12px var(--sans); }
+.trash-btn:hover { background: #d9566f; }
+.trash-btn:active { transform: scale(.95); }
 
 /* the Selling Hall (market) */
 .market-grid { width: min(860px, 100%); display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
