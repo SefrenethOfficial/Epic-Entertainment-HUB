@@ -1099,24 +1099,3 @@ create view public.hub_board_weekly with (security_invoker = true) as
 grant select on public.hub_board_alltime, public.hub_board_diamonds,
   public.hub_board_epic, public.hub_board_weekly to anon, authenticated;
 -- hub_top_items also filters out items owned by hidden profiles (where not p.hidden).
-
--- ------------------------------------------------------------------- videos
--- Simple video section: staff add MP4 links, everyone can watch.
-create table if not exists public.hub_videos (
-  id         uuid primary key default gen_random_uuid(),
-  title      text not null check (char_length(title) between 1 and 80),
-  url        text not null check (url ~ '^https?://'),
-  added_by   uuid default auth.uid() references public.profiles (id) on delete set null,
-  created_at timestamptz not null default now()
-);
-alter table public.hub_videos enable row level security;
-drop policy if exists "videos are public" on public.hub_videos;
-create policy "videos are public" on public.hub_videos for select using (true);
-drop policy if exists "staff add videos" on public.hub_videos;
-create policy "staff add videos" on public.hub_videos
-  for insert to authenticated with check (public.my_rank() in ('owner', 'admin'));
-drop policy if exists "staff remove videos" on public.hub_videos;
-create policy "staff remove videos" on public.hub_videos
-  for delete to authenticated using (public.my_rank() in ('owner', 'admin'));
-grant select on public.hub_videos to anon, authenticated;
-grant insert, delete on public.hub_videos to authenticated;

@@ -564,27 +564,6 @@ export async function trashItem(inventoryId) {
   if (error) throw fail(error);
 }
 
-// ----- Video section (staff add MP4 links, everyone watches) -----
-export async function listVideos() {
-  if (!db) return [];
-  const { data, error } = await db.from('hub_videos').select('*').order('created_at', { ascending: false }).limit(100);
-  if (error) throw fail(error);
-  return (data || []).map((r) => ({ id: r.id, title: r.title || 'Video', url: r.url }));
-}
-export async function addVideo(title, url) {
-  need(); if (!isStaff()) throw new Error('Only Owners and Admins can add videos.');
-  title = (title || '').trim(); url = (url || '').trim();
-  if (!title) throw new Error('Give the video a title.');
-  if (!/^https?:\/\//.test(url)) throw new Error('Enter a valid MP4 link (https://…).');
-  const { error } = await db.from('hub_videos').insert({ title: title.slice(0, 80), url });
-  if (error) throw fail(error);
-}
-export async function removeVideo(id) {
-  need(); if (!isStaff()) throw new Error('Only Owners and Admins can remove videos.');
-  const { error } = await db.from('hub_videos').delete().eq('id', id);
-  if (error) throw fail(error);
-}
-
 // Pull your own listing back.
 export async function cancelListing(listingId) {
   need(); if (!me) throw new Error('Pick a username first.');
